@@ -1,0 +1,53 @@
+// 二代存檔。二代只「讀」一代存檔（拿夥伴），絕不寫一代的 key。
+export const V1_KEY = 'zhuyin-adventure-save-v1';
+export const V2_KEY = 'zhuyin-adventure-save-v2';
+
+export type PartnerId = 'bobo' | 'momo' | 'popo';
+export const PARTNERS: PartnerId[] = ['bobo', 'momo', 'popo'];
+const isPartner = (x: unknown): x is PartnerId => typeof x === 'string' && (PARTNERS as string[]).includes(x);
+
+export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
+export function defaultStorage(): StorageLike {
+  return {
+    getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    setItem: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 私密模式等：忽略 */ } },
+  };
+}
+
+export interface SaveV2 {
+  v: 2;
+  partner: PartnerId | null;
+  /** 發現過的音節 */
+  found: string[];
+  /** 找回名字的怪物 id */
+  named: string[];
+  /** 打完（所有怪物都處理完）的區域 id */
+  done: string[];
+}
+export const newSaveV2 = (): SaveV2 => ({ v: 2, partner: null, found: [], named: [], done: [] });
+
+/** 只看一眼一代存檔，回傳孩子帶的夥伴（party[active].species）；沒有、壞掉、不認得一律 null。 */
+export function peekV1Partner(st: StorageLike = defaultStorage()): PartnerId | null {
+  const raw = st.getItem(V1_KEY);
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw) as { party?: { species?: unknown }[]; active?: number } | null;
+    const party = d?.party;
+    if (!Array.isArray(party) || !party.length) return null;
+    const sp = (party[d?.active ?? 0] ?? party[0])?.species;
+    return isPartner(sp) ? sp : null;
+  } catch { return null; }
+}
+
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : []);
+
+export function loadV2(st: StorageLike = defaultStorage()): SaveV2 {
+  const raw = st.getItem(V2_KEY);
+  if (!raw) return newSaveV2();
+  try {
+    const d = JSON.parse(raw) as Partial<Record<keyof SaveV2, unknown>> | null;
+    if (!d || d.v !== 2) return newSaveV2();
+    return { v: 2, partner: isPartner(d.partner) ? d.partner : null, found: strings(d.found), named: strings(d.named), done: strings(d.done) };
+  } catch { return newSaveV2(); }
+}
+export const saveV2 = (s: SaveV2, st: StorageLike = defaultStorage()): void => st.setItem(V2_KEY, JSON.stringify(s));
