@@ -7,7 +7,7 @@ TypeScript + Vite + Phaser 3；介面（對話、按鈕、家長設定）用 DOM
 
 ```bash
 npm install
-npm run dev        # 開發：http://localhost:5173（區網用 iPad 開同一個 IP 即可）
+npm run dev        # 開發：http://localhost:5173（區網用 iPad 開同一個 IP 即可）；二代（拼音）：http://localhost:5173/v2/index.html
 npm run build      # 型別檢查 + 打包到 dist/
 npm test           # 單元測試（地圖連通性、出題與提示規則、學習統計）
 node tests/e2e/play.mjs   # 端對端：開啟 dev server 後，用真實點擊從頭玩到尾（需系統有 Edge 或 Chrome）

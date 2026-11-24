@@ -9,6 +9,7 @@
 - 迷宮：`node tools/gen-dungeon.mjs` 重新產生 `src/data/mazes.ts`（回音洞窟 `gc1`/`gc2` 種子 11、23；冰晶洞窟 `xc1`/`xc2` 種子 37、41；熔岩洞窟 `zc1`/`zc2` 種子 53、59；星塔 `sc1`/`sc2` 種子 67、71；沉船 `uc1`/`uc2` 種子 79、83；鏡子迷宮 `ac1`/`ac2` 種子 89、97；古堡 `cc1`/`cc2` 種子 101、103；鐘塔 `tc1`/`tc2` 種子 107、109）；改種子或演算法後必須重跑，`tests/mazegen.test.ts` 會檢查檔案與產生器同步。
 - 端對端預設開「一擊必殺」（`src/core/cheats.ts`，`window.__game.cheats.oneHit`，只能從主控台／腳本開，不存檔；被護盾擋下的那一擊仍是 0 傷害）與「夥伴等級補到 8、每場戰鬥補滿血」：機器人只要走完流程。`E2E_ONEHIT=0`、`E2E_BOOST=0` 可關掉，回到真實戰鬥。
 - vitest 偶爾出現「1 個 Unhandled Error」且測試數變少（暫時性），重跑即可。
+- 二代：`npm run dev` 後開 `/v2/index.html`；`npm run gen:syllables -- --dry` 看要產生哪些整音節錄音。
 
 ## 結構與慣例
 - `src/data/*` 資料驅動：symbols（`LEARN_STEPS` 學習進度）、monsters（招式、敵人）、maps（程式建格）、levels（戰鬥/獎勵/劇情）、audioMap、strokes（寫字筆順，以教育部標準為準）、ascii（`fromAscii` 手寫迷宮文字圖）、mazes（**產生出來的，不要手改**）。
@@ -33,3 +34,4 @@
 - 金幣爺爺（id `giver`，kind `giver`，`GIVER_HUBS`：鼓聲港 `dh`、蛙鳴灣 `gh`、雪花鎮 `xh`、綠洲鎮 `zh`、雲上小鎮 `sh`、珊瑚港 `uh`、歡樂廣場 `ah`、南瓜鎮 `ch`、齒輪鎮 `th` 各有一個位置，同時只出現在其中一座）：金幣少於 `POOR_COINS`（25）才出現；答對一題（`openLessonPick`，點對才結束）給 `GIVER_REWARD`（100）金幣；對話結束（含「先不要」）後換到另一座到過的主島。存檔欄位 `giverAt`、旗標 `giverMet`；純邏輯在 `src/core/giver.ts`，台詞在 `STORY.giver*`。第 0 關與 `dc1`/`dc2` 不放。
 - 頭目後的回家魔法陣：打倒頭目後，頭目旁邊出現 `circle`（`stairs`，貼圖 `magic_circle`，單向通該關主島旅館門外一格）。十一個頭目各有一個：起始村附近的 `b`、`p` 兩張圖（回起始村家門口 (5,4)）、舌尖中音島 `d`、回音洞窟／冰晶洞窟／熔岩洞窟／星塔／沉船／鏡子迷宮／古堡／鐘塔的二樓（沉船回珊瑚港 (19,4)、鏡子迷宮回歡樂廣場 (8,4)、古堡回南瓜鎮 (5,4)、鐘塔回齒輪鎮 (21,4)）；洞窟二樓由 `mazeObjects` 依頭目位置自動產生（頭目四鄰第一格可走、沒有物件、且不會把旁邊的格子封成口袋；目的地見 maps.ts 的 `CIRCLE_HOME`）。它是單向出口，不是通用傳送點。
 - 任何 `say()` / modal 都會增減 `ui.blocking`；新增流程務必保證成對（曾因 `say([])` 例外造成地圖輸入鎖死）。
+- 二代（拼音，進行中）：多頁面 Vite，入口 `v2/index.html`，程式全在 `src/v2/`，測試在 `tests/v2/`；**一代程式與存檔完全不動**。存檔 key `zhuyin-adventure-save-v2`（二代只讀一代 `zhuyin-adventure-save-v1` 的 `party[active].species` 來帶入夥伴，絕不寫；`tests/v2/save.test.ts` 鎖住兩個 key）。純邏輯：`core/syllable`（音節字典 `data/syllables`、無效提示）、`core/battle`（回合制戰鬥引擎：自由拼＋名字暴擊＋逃走＋頭目名字鎖）、`core/slots`（三層答題格）、`core/progress`（區域解鎖）、`core/save`。戰鬥畫面是 DOM（`ui/battleUi`），夥伴選擇在 `ui/partner`。第一區農莊鎮資料在 `data/zone1`（`gate`／`stable`／`garden`／`laundry`／`house`，後者是頭目）。聲音（`core/voice`）：整音節錄音只認 `data/syllableAudio` 的 `VERIFIED_SYLLABLES`（使用者逐個聽過才加），沒有錄音就降級成看符號；`npm run gen:syllables` 用使用者自己的 Azure 金鑰產生；網址加 `?stitch=1` 可開發用單音拼接（不是正式功能）。網址加 `?zone=<區 id>` 可直接進那一區（有夥伴存檔時才生效）。探索地圖、灰白變彩色、怪物外型尚未做（下一份計畫）。設計文件在 `docs/superpowers/specs/`，計畫在 `docs/superpowers/plans/`。
