@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "gen:voice": "vite-node tools/gen-voice.ts"
+    "gen:voice": "vite-node tools/gen-voice.ts",
+    "gen:syllables": "vite-node tools/gen-syllable-voice.ts"
   },
   "dependencies": {
     "phaser": "^3.80.1"
