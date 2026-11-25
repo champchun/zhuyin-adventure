@@ -54,3 +54,6 @@ h1 { font-size: 20px; margin: 6px 0; }
 .v2-msg { min-height:56px; font-size:16px; line-height:1.5; margin-top:10px; white-space:pre-line; }
 .v2-dex { margin-top:6px; font-size:14px; line-height:1.9; }
 .v2-dex span { display:inline-block; background:var(--panel); border-radius:10px; padding:1px 8px; margin:0 4px 4px 0; }
+
+.v2-stage { position:fixed; inset:0; display:flex; justify-content:center; align-items:center; background:#1d1630; }
+.v2-stage canvas { display:block; touch-action:none; }

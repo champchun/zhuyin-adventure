@@ -8,6 +8,7 @@ import { FARM_ZONES } from './data/zone1';
 import type { ZoneDef } from './data/zone1';
 import { mountBattle } from './ui/battleUi';
 import { drawPartner } from './ui/partner';
+import { mountStage } from './ui/stage';
 
 const app = document.getElementById('app')!;
 const store = defaultStorage();
@@ -88,7 +89,15 @@ function startZone(z: ZoneDef) {
 
 const dev = new URLSearchParams(location.search).get('zone');
 const devZone = FARM_ZONES.find((z) => z.id === dev);
+const exploreDev = new URLSearchParams(location.search).get('explore') === '1';
 if (new URLSearchParams(location.search).get('spike') === 'fade') runFadeSpike(app);
-else if (!save.partner) showPartner();
+else if (exploreDev && save.partner) {
+  // 開發入口（Task 4 會換成正式流程）：把碰到的區 id 記在 window.__contact
+  const holder = document.createElement('div');
+  holder.className = 'v2-stage';
+  app.replaceChildren(holder);
+  const stage = mountStage(holder, { save: () => save, onContact: (z) => { (window as any).__contact = z.id; } });
+  (window as any).__v2 = { stage, farm: () => stage.farm(), setSave: (s: SaveV2) => { save = s; } };
+} else if (!save.partner) showPartner();
 else if (devZone) startZone(devZone);
 else showMenu();
