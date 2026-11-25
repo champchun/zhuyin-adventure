@@ -5,7 +5,7 @@ import { makeMon, stepMonsters, stunMon } from '../../core/monsters';
 import type { MonState } from '../../core/monsters';
 import { findPath, gateOpen, monVisible, zoneColored, zoneOfMon } from '../core/explore';
 import type { SaveV2 } from '../core/save';
-import { FARM_MONS, FARM_TILES, MAP_H, MAP_W, PATH_Y, START, T, TILE_KEY, ZONE_W, walkableTile } from '../data/farmMap';
+import { FARM_MONS, FARM_TILES, MAP_H, MAP_W, PATH_Y, START, T, ZONE_W, tileKeyAt, walkableTile } from '../data/farmMap';
 import type { FarmMon, Pt } from '../data/farmMap';
 import { FARM_ZONES } from '../data/zone1';
 import type { ZoneDef } from '../data/zone1';
@@ -62,13 +62,13 @@ export class FarmScene extends Phaser.Scene {
     FARM_ZONES.forEach((_, i) => {
       const draws: TileDraw[] = [];
       for (let y = 0; y < MAP_H; y++) {
-        for (let x = i * ZONE_W; x < (i + 1) * ZONE_W; x++) draws.push({ key: TILE_KEY[FARM_TILES[y][x]], x: (x - i * ZONE_W) * T, y: y * T });
+        for (let x = i * ZONE_W; x < (i + 1) * ZONE_W; x++) draws.push({ key: tileKeyAt(FARM_TILES[y][x], x, y), x: (x - i * ZONE_W) * T, y: y * T });
       }
       this.layers.push(new ZoneLayer(this, i * ZONE_W * T, 0, ZONE_W * T, MAP_H * T, draws));
     });
     // 柵欄門（第 1～4 區入口；第 0 區沒有）
     for (let i = 1; i < FARM_ZONES.length; i++) {
-      this.gates.set(i, this.add.image(i * ZONE_W * T + 8, PATH_Y * T + 16, 'woodgate').setOrigin(0.5, 1).setDepth(PATH_Y * T + 16));
+      this.gates.set(i, this.add.image(i * ZONE_W * T + 8, PATH_Y * T + 16, 'v2_gate').setOrigin(0.5, 1).setDepth(PATH_Y * T + 16));
     }
 
     this.marker = this.add.image(0, 0, 'spark').setVisible(false).setDepth(5000);

@@ -11,8 +11,12 @@ export interface Pt { x: number; y: number }
 export const START: Pt = { x: 1, y: PATH_Y };
 
 export const TILE_KEY: Record<string, string> = {
-  '.': 't_grass', ',': 't_flower', '#': 't_tree', '=': 't_path', d: 't_dirt', w: 't_water', R: 't_roof', H: 't_wall', D: 't_door',
+  '.': 'v2_grass_0', ',': 'v2_flower', '#': 'v2_tree', '=': 'v2_path', d: 'v2_dirt', w: 'v2_water', R: 'v2_roof', H: 'v2_wall', D: 'v2_door',
 };
+/** 草地有 4 種變化格；依格子座標決定（純函式，同座標永遠同一種）。 */
+export const grassVariant = (x: number, y: number): number => (x * 7 + y * 13 + (((x * 5 + y * 3) % 7 === 0) ? 2 : 0) + (((x + 2 * y) % 5 === 0) ? 1 : 0)) % 4;
+/** 某格實際用的貼圖 key（草地換成變化格）。 */
+export const tileKeyAt = (ch: string, x: number, y: number): string => (ch === '.' ? `v2_grass_${grassVariant(x, y)}` : TILE_KEY[ch]);
 export const BLOCKED = new Set(['#', 'w', 'R', 'H', 'D']);
 export const walkableTile = (ch: string | undefined): boolean => ch !== undefined && !BLOCKED.has(ch);
 

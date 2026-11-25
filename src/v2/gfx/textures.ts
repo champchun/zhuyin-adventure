@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { generateTextures } from '../../gfx/sprites';
-import { FARM_MONS, TILE_KEY } from '../data/farmMap';
+import { FARM_MONS } from '../data/farmMap';
+import { prepareTerrain, TERRAIN_KEYS } from './terrainArt';
 import { ensureGrey } from './zoneLayers';
 
 export const emojiKey = (e: string): string => `em_${e}`;
@@ -22,6 +23,7 @@ function emojiTexture(scene: Phaser.Scene, emoji: string): string {
 /** Boot 階段呼叫一次：一代的程式繪圖素材（唯讀使用）、灰色地形、怪物的彩色與深灰剪影貼圖。 */
 export function prepareFarmTextures(scene: Phaser.Scene): void {
   generateTextures(scene);
-  for (const k of new Set(Object.values(TILE_KEY))) ensureGrey(scene, k);
+  prepareTerrain(scene);
+  for (const k of TERRAIN_KEYS) ensureGrey(scene, k);
   for (const m of FARM_MONS) ensureGrey(scene, emojiTexture(scene, m.emoji), 0.35, '_s');
 }
