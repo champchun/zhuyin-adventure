@@ -1,4 +1,5 @@
 import './style.css';
+import { runFadeSpike } from './dev/fadeSpike';
 import { SPECIES } from '../data/monsters';
 import { applyBattleResult, photoPieces, zoneUnlocked } from './core/progress';
 import { defaultStorage, loadV2, PARTNERS, peekV1Partner, saveV2 } from './core/save';
@@ -87,6 +88,7 @@ function startZone(z: ZoneDef) {
 
 const dev = new URLSearchParams(location.search).get('zone');
 const devZone = FARM_ZONES.find((z) => z.id === dev);
-if (!save.partner) showPartner();
+if (new URLSearchParams(location.search).get('spike') === 'fade') runFadeSpike(app);
+else if (!save.partner) showPartner();
 else if (devZone) startZone(devZone);
 else showMenu();
