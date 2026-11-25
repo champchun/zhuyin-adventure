@@ -9,6 +9,7 @@ import type { ZoneDef } from './data/zone1';
 import { mountBattle } from './ui/battleUi';
 import { drawPartner } from './ui/partner';
 import { mountStage } from './ui/stage';
+import type { Stage } from './ui/stage';
 
 const app = document.getElementById('app')!;
 const store = defaultStorage();
@@ -35,7 +36,7 @@ function partnerCanvas(id: PartnerId): HTMLCanvasElement {
 function choose(id: PartnerId) {
   save = { ...save, partner: id };
   saveV2(save, store);
-  showMenu();
+  startExplore();
 }
 
 function showPartner() {
@@ -87,17 +88,47 @@ function startZone(z: ZoneDef) {
   });
 }
 
-const dev = new URLSearchParams(location.search).get('zone');
-const devZone = FARM_ZONES.find((z) => z.id === dev);
-const exploreDev = new URLSearchParams(location.search).get('explore') === '1';
-if (new URLSearchParams(location.search).get('spike') === 'fade') runFadeSpike(app);
-else if (exploreDev && save.partner) {
-  // 開發入口（Task 4 會換成正式流程）：把碰到的區 id 記在 window.__contact
-  const holder = document.createElement('div');
-  holder.className = 'v2-stage';
-  app.replaceChildren(holder);
-  const stage = mountStage(holder, { save: () => save, onContact: (z) => { (window as any).__contact = z.id; } });
-  (window as any).__v2 = { stage, farm: () => stage.farm(), setSave: (s: SaveV2) => { save = s; } };
-} else if (!save.partner) showPartner();
+function startExplore() {
+  dispose?.(); dispose = undefined;
+  const stageEl = el('div', 'v2-stage');
+  const hud = el('div', 'v2-hud');
+  const overlay = el('div', 'v2-overlay');
+  overlay.hidden = true;
+  app.replaceChildren(stageEl, hud, overlay);
+  const updateHud = () => {
+    const ph = photoPieces(FARM_ZONES, save);
+    hud.textContent = `🖼️ 全家福 ${ph.have} / ${ph.total}`;
+  };
+  updateHud();
+
+  let stage!: Stage;
+  let battleDispose: (() => void) | undefined;
+  const closeBattle = () => {
+    battleDispose?.(); battleDispose = undefined;
+    overlay.hidden = true;
+    overlay.replaceChildren();
+    stage.farm().resume(); // 一定要呼叫：場景在碰到怪物時被凍結，沒 resume 地圖就鎖死
+  };
+  const openBattle = (z: ZoneDef) => {
+    overlay.hidden = false;
+    const inner = el('div', 'v2-overlay-in');
+    const holder = el('div');
+    inner.append(el('h1', '', z.name), el('div', 'v2-sub', z.intro), holder, button('← 回農莊', closeBattle));
+    overlay.replaceChildren(inner);
+    battleDispose = mountBattle(holder, {
+      zone: z, partner: save.partner, found: save.found,
+      onEnd: (r) => { save = applyBattleResult(save, z.id, r); saveV2(save, store); updateHud(); },
+    });
+  };
+  stage = mountStage(stageEl, { save: () => save, onContact: openBattle });
+  (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; } };
+  dispose = () => { battleDispose?.(); stage.dispose(); };
+}
+
+const params = new URLSearchParams(location.search);
+const devZone = FARM_ZONES.find((z) => z.id === params.get('zone'));
+if (params.get('spike') === 'fade') runFadeSpike(app);
+else if (!save.partner) showPartner();
 else if (devZone) startZone(devZone);
-else showMenu();
+else if (params.get('menu') === '1') showMenu();
+else startExplore();
