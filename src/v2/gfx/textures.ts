@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { generateTextures } from '../../gfx/sprites';
 import { FARM_MONS } from '../data/farmMap';
+import { prepareCharacters } from './characterArt';
 import { prepareTerrain, TERRAIN_KEYS } from './terrainArt';
 import { ensureGrey } from './zoneLayers';
 
@@ -24,6 +25,7 @@ function emojiTexture(scene: Phaser.Scene, emoji: string): string {
 export function prepareFarmTextures(scene: Phaser.Scene): void {
   generateTextures(scene);
   prepareTerrain(scene);
+  prepareCharacters(scene);
   for (const k of TERRAIN_KEYS) ensureGrey(scene, k);
   for (const m of FARM_MONS) ensureGrey(scene, emojiTexture(scene, m.emoji), 0.35, '_s');
 }

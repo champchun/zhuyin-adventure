@@ -39,6 +39,11 @@ export class FarmScene extends Phaser.Scene {
   private tx = START.x;
   private ty = START.y;
   private dir: Dir = 'right';
+  /** 累計步數：奇偶決定走路貼圖，下／上面向時還會左右翻轉，看起來像兩腳交替。 */
+  private stepN = 0;
+  /** 正在走路（連續按住方向鍵時，兩步之間不會閃回站姿）。 */
+  private walking = false;
+  private lastStepEnd = 0;
   private moving = false;
   private frozen = false;
   private queue: Pt[] = [];
@@ -51,7 +56,7 @@ export class FarmScene extends Phaser.Scene {
     this.hooks = this.registry.get('hooks') as FarmHooks;
     this.layers = []; this.gates.clear(); this.mons.clear(); this.monStates.clear();
     this.tx = START.x; this.ty = START.y; this.dir = 'right';
-    this.moving = false; this.frozen = false; this.queue = [];
+    this.moving = false; this.frozen = false; this.queue = []; this.stepN = 0; this.walking = false;
 
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
@@ -73,12 +78,12 @@ export class FarmScene extends Phaser.Scene {
 
     this.marker = this.add.image(0, 0, 'spark').setVisible(false).setDepth(5000);
     this.pShadow = this.add.image(0, 0, 'shadow').setDepth(1);
-    this.player = this.add.image(this.tx * T + 8, this.ty * T + 16, 'player_side').setOrigin(0.5, 1);
+    this.player = this.add.image(this.tx * T + 8, this.ty * T + 16, 'v2_player_side_0').setOrigin(0.5, 1);
     this.syncPlayerTexture();
     const partner = this.hooks.save().partner;
     if (partner) {
       this.partnerShadow = this.add.image(0, 0, 'shadow').setDepth(1).setScale(0.8);
-      this.partner = this.add.image(this.tx * T + 8, this.ty * T + 16, `mon_${partner}`).setOrigin(0.5, 1).setScale(0.5);
+      this.partner = this.add.image(this.tx * T + 8, this.ty * T + 16, `v2_partner_${partner}`).setOrigin(0.5, 1);
     }
 
     this.cameras.main.startFollow(this.player, true, 0.2, 0.2);
@@ -185,6 +190,8 @@ export class FarmScene extends Phaser.Scene {
         const n = this.queue.shift()!;
         if (!this.walkable(n.x, n.y)) { this.queue = []; break; }
         this.dir = n.x > this.tx ? 'right' : n.x < this.tx ? 'left' : n.y > this.ty ? 'down' : 'up';
+        this.stepN++;
+        this.walking = true;
         this.syncPlayerTexture();
         const prev = { x: this.tx, y: this.ty };
         this.tx = n.x; this.ty = n.y;
@@ -198,6 +205,7 @@ export class FarmScene extends Phaser.Scene {
       }
     } finally {
       this.moving = false;
+      this.lastStepEnd = this.time.now;
     }
   }
 
@@ -225,9 +233,15 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private syncPlayerTexture() {
-    if (this.dir === 'down') this.player.setTexture('player_down').setFlipX(false);
-    else if (this.dir === 'up') this.player.setTexture('player_up').setFlipX(false);
-    else this.player.setTexture('player_side').setFlipX(this.dir === 'left');
+    const walking = this.walking;
+    const odd = this.stepN % 2 === 1;
+    if (this.dir === 'left' || this.dir === 'right') {
+      // 側面：站＝_0；走時 _1 與 _0 交替
+      this.player.setTexture(`v2_player_side_${walking && odd ? 1 : 0}`).setFlipX(this.dir === 'left');
+    } else {
+      // 正面／背面：走時一律用 _1，隔一步左右翻轉＝換腳
+      this.player.setTexture(`v2_player_${this.dir}_${walking ? 1 : 0}`).setFlipX(walking && !odd);
+    }
   }
 
   update() {
@@ -238,6 +252,7 @@ export class FarmScene extends Phaser.Scene {
       this.partnerShadow.setPosition(this.partner.x, this.partner.y - 2);
     }
     if (this.moving || this.frozen) return;
+    if (this.walking && this.time.now - this.lastStepEnd > 90) { this.walking = false; this.syncPlayerTexture(); }
     let d: Dir | undefined;
     if (this.cursors.left.isDown || this.wasd.A.isDown) d = 'left';
     else if (this.cursors.right.isDown || this.wasd.D.isDown) d = 'right';
