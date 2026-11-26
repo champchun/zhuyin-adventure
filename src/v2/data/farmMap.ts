@@ -54,7 +54,8 @@ export interface FarmMon {
   /** 非頭目：等於 zone1.ts 裡那隻怪物的 id；頭目：'boss'（四個名字鎖都找回才算打倒） */
   id: string;
   zone: string;
-  emoji: string;
+  /** 怪物貼圖 key（src/v2/gfx/monsterArt2.ts） */
+  art: string;
   x: number;
   y: number;
   ai: 'patrol' | 'chase';
@@ -64,14 +65,14 @@ export interface FarmMon {
 }
 
 export const FARM_MONS: FarmMon[] = [
-  { id: 'horse1', zone: 'gate', emoji: '🐴', x: 5, y: 6, ai: 'patrol', patrol: [{ x: 5, y: 5 }] },
-  { id: 'mom1', zone: 'stable', emoji: '👩', x: 12, y: 6, ai: 'patrol', patrol: [{ x: 13, y: 6 }] },
-  { id: 'horse2', zone: 'stable', emoji: '🐴', x: 10, y: 8, ai: 'patrol', patrol: [{ x: 11, y: 8 }] },
-  { id: 'dad1', zone: 'garden', emoji: '👨', x: 18, y: 6, ai: 'patrol', patrol: [{ x: 19, y: 6 }] },
-  { id: 'eight1', zone: 'garden', emoji: '8️⃣', x: 21, y: 8, ai: 'patrol', patrol: [{ x: 20, y: 8 }] },
-  { id: 'pull1', zone: 'garden', emoji: '🥕', x: 22, y: 6, ai: 'chase' },
-  { id: 'scarf1', zone: 'laundry', emoji: '🧣', x: 26, y: 6, ai: 'patrol', patrol: [{ x: 27, y: 6 }] },
-  { id: 'crawl1', zone: 'laundry', emoji: '🐛', x: 29, y: 8, ai: 'patrol', patrol: [{ x: 28, y: 8 }] },
-  { id: 'hair1', zone: 'laundry', emoji: '💇', x: 30, y: 6, ai: 'chase' },
-  { id: 'boss', zone: 'house', emoji: '🌫️', x: 35, y: 6, ai: 'patrol', patrol: [{ x: 35, y: 5 }], boss: true },
+  { id: 'horse1', zone: 'gate', art: 'v2_mon_horse', x: 5, y: 6, ai: 'patrol', patrol: [{ x: 5, y: 5 }] },
+  { id: 'mom1', zone: 'stable', art: 'v2_mon_mom', x: 12, y: 6, ai: 'patrol', patrol: [{ x: 13, y: 6 }] },
+  { id: 'horse2', zone: 'stable', art: 'v2_mon_horse', x: 10, y: 8, ai: 'patrol', patrol: [{ x: 11, y: 8 }] },
+  { id: 'dad1', zone: 'garden', art: 'v2_mon_dad', x: 18, y: 6, ai: 'patrol', patrol: [{ x: 19, y: 6 }] },
+  { id: 'eight1', zone: 'garden', art: 'v2_mon_eight', x: 21, y: 8, ai: 'patrol', patrol: [{ x: 20, y: 8 }] },
+  { id: 'pull1', zone: 'garden', art: 'v2_mon_carrot', x: 22, y: 6, ai: 'chase' },
+  { id: 'scarf1', zone: 'laundry', art: 'v2_mon_scarf', x: 26, y: 6, ai: 'patrol', patrol: [{ x: 27, y: 6 }] },
+  { id: 'crawl1', zone: 'laundry', art: 'v2_mon_worm', x: 29, y: 8, ai: 'patrol', patrol: [{ x: 28, y: 8 }] },
+  { id: 'hair1', zone: 'laundry', art: 'v2_mon_hair', x: 30, y: 6, ai: 'chase' },
+  { id: 'boss', zone: 'house', art: 'v2_mon_boss', x: 35, y: 6, ai: 'patrol', patrol: [{ x: 35, y: 5 }], boss: true },
 ];

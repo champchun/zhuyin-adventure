@@ -9,7 +9,6 @@ import { FARM_MONS, FARM_TILES, MAP_H, MAP_W, PATH_Y, START, T, ZONE_W, tileKeyA
 import type { FarmMon, Pt } from '../data/farmMap';
 import { FARM_ZONES } from '../data/zone1';
 import type { ZoneDef } from '../data/zone1';
-import { emojiKey } from '../gfx/textures';
 import { ZoneLayer } from '../gfx/zoneLayers';
 import type { TileDraw } from '../gfx/zoneLayers';
 
@@ -123,7 +122,7 @@ export class FarmScene extends Phaser.Scene {
     let st = this.monStates.get(def.id);
     if (!st) { st = makeMon({ id: def.id, x: def.x, y: def.y, ai: def.ai, patrol: def.patrol }); this.monStates.set(def.id, st); }
     const sh = this.add.image(st.x * T + 8, st.y * T + 14, 'shadow').setDepth(1);
-    const spr = this.add.image(st.x * T + 8, st.y * T + 16, `${emojiKey(def.emoji)}_s`).setOrigin(0.5, 1).setScale(0.625).setDepth(st.y * T + T);
+    const spr = this.add.image(st.x * T + 8, st.y * T + 16, `${def.art}_s`).setOrigin(0.5, 1).setDepth(st.y * T + T);
     this.mons.set(def.id, { def, st, spr, sh });
   }
 
@@ -132,8 +131,8 @@ export class FarmScene extends Phaser.Scene {
     this.mons.delete(o.def.id);
     o.sh.destroy();
     if (!animate) { o.spr.destroy(); return; }
-    o.spr.setTexture(emojiKey(o.def.emoji));
-    this.tweens.add({ targets: o.spr, scale: 1, alpha: 0, y: o.spr.y - 8, duration: 700, onComplete: () => o.spr.destroy() });
+    o.spr.setTexture(o.def.art);
+    this.tweens.add({ targets: o.spr, scale: 1.5, alpha: 0, y: o.spr.y - 8, duration: 700, onComplete: () => o.spr.destroy() });
   }
 
   /** 戰鬥關掉後：解除凍結，怪物暫停幾回合（不會馬上又撞上），再把顏色／柵欄／怪物同步。 */

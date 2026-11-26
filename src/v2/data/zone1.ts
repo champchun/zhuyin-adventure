@@ -1,6 +1,6 @@
 // 第一區：農莊鎮。五個區由淺入深：村口（教學）→ 馬廄 → 菜園 → 晾衣場 → 農舍（頭目）。
 // 手牌＝這一區玩家拿得到的卡；locked＝預先放好、不能換的格子（這時該層的 hand 要是空的）。
-// 怪物的圖先用 emoji 暫代（外型之後在探索地圖那份計畫裡設計）。
+// 怪物的外型（像素圖）在 src/v2/gfx/monsterArt2.ts。
 import type { MonsterDef } from '../core/battle';
 
 export interface ZoneDef {
