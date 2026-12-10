@@ -127,6 +127,13 @@ export class FarmScene extends Phaser.Scene {
     this.tweens.add({ targets: o.spr, alpha: 0, y: o.spr.y - 6, duration: 700, onComplete: () => o.spr.destroy() });
   }
 
+  /** 開介面（合成台、背包…）時：停止走路、忽略點擊，直到 resume()。 */
+  freeze(): void {
+    this.frozen = true;
+    this.queue = [];
+    this.pending = undefined;
+  }
+
   /** 介面關掉後：解除凍結，再把顏色／擋路者同步。 */
   resume(): void {
     this.frozen = false;

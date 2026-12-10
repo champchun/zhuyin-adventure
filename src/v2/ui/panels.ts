@@ -1,0 +1,130 @@
+// 背包、配方表、使用物品面板（DOM，疊在 Phaser 畫布上）。
+import type Phaser from 'phaser';
+import type { SaveV2 } from '../core/save';
+import { itemList } from '../core/inventory';
+import { solve, tryUse } from '../core/obstacle';
+import { RECIPES, recipeUnlocked } from '../data/recipes';
+import type { Obstacle } from '../data/obstacles';
+import { SYLLABLES } from '../data/syllables';
+import { drawItemCanvas } from '../gfx/itemArt';
+import { obTextureKey } from '../gfx/obstacleArt';
+
+export interface PanelCtx {
+  save: () => SaveV2;
+  setSave: (s: SaveV2) => void; // 同時存檔
+  close: () => void;            // 關閉疊層並 resume 場景
+  game: () => Phaser.Game;
+  refresh: () => void;          // farm().refresh(true)
+}
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+export function button(text: string, onClick: () => void, cls = 'v2-btn big'): HTMLButtonElement {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.onclick = onClick;
+  return b;
+}
+export function itemIcon(id: string, px = 4): HTMLCanvasElement {
+  const c = el('canvas', 'v2-icon');
+  drawItemCanvas(c, id, px);
+  return c;
+}
+/** 擋路者的 DOM 圖示：從 Phaser 貼圖複製（整數放大、不模糊）。 */
+export function obstacleIcon(game: Phaser.Game, ob: Obstacle, scale = 4): HTMLCanvasElement {
+  const c = el('canvas', 'v2-icon');
+  const key = obTextureKey(ob.kind);
+  const src = game.textures.exists(key) ? (game.textures.get(key).getSourceImage() as CanvasImageSource & { width: number; height: number }) : null;
+  if (src) {
+    c.width = src.width * scale; c.height = src.height * scale;
+    c.style.imageRendering = 'pixelated';
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(src, 0, 0, c.width, c.height);
+  }
+  return c;
+}
+const wordOf = (id: string) => SYLLABLES[id]?.word ?? id;
+const header = (title: string, ctx: PanelCtx) => {
+  const h = el('div', 'v2-ph');
+  h.append(el('h2', '', title), button('✕ 關閉', ctx.close, 'v2-btn big close'));
+  return h;
+};
+
+export function renderBackpack(ctx: PanelCtx): HTMLElement {
+  const root = el('div', 'v2-panel');
+  root.append(header('🎒 背包', ctx));
+  const items = itemList(ctx.save());
+  if (!items.length) root.append(el('div', 'v2-sub', '背包空空的。去合成台（右上角 ⚒）拼一個音節，做出東西吧！'));
+  const grid = el('div', 'v2-grid');
+  for (const it of items) {
+    const card = el('div', 'v2-itemcard');
+    card.append(itemIcon(it.id, 7), el('div', 'v2-itemname', it.word), el('div', 'v2-symbols', it.id));
+    grid.append(card);
+  }
+  root.append(grid);
+  return root;
+}
+
+export function renderRecipes(ctx: PanelCtx): HTMLElement {
+  const root = el('div', 'v2-panel');
+  root.append(header('📖 配方表', ctx));
+  const grid = el('div', 'v2-grid');
+  for (const r of Object.values(RECIPES)) {
+    const card = el('div', 'v2-itemcard');
+    if (recipeUnlocked(ctx.save(), r.syllable)) {
+      card.append(itemIcon(r.syllable, 7), el('div', 'v2-itemname', wordOf(r.syllable)), el('div', 'v2-symbols', [...r.syllable].join(' ＋ ')));
+    } else {
+      card.classList.add('locked');
+      card.append(el('div', 'v2-qmark', '？'), el('div', 'v2-itemsub', r.hint));
+    }
+    grid.append(card);
+  }
+  root.append(grid);
+  return root;
+}
+
+/** 使用物品：先看對話，再選背包裡的東西。 */
+export function renderUse(ctx: PanelCtx, ob: Obstacle): HTMLElement {
+  const root = el('div', 'v2-panel');
+  const show = (msgText: string, mode: 'talk' | 'pick' | 'done', extra = '') => {
+    root.replaceChildren();
+    const row = el('div', 'v2-talk');
+    row.append(obstacleIcon(ctx.game(), ob, 4), el('div', 'v2-bubble', msgText));
+    root.append(row);
+    if (extra) root.append(el('div', 'v2-newrecipe', extra));
+    if (mode === 'talk') {
+      root.append(button('🎒 使用物品', () => show(ob.intro, 'pick'), 'v2-btn big primary'), button('離開', ctx.close));
+    } else if (mode === 'pick') {
+      const items = itemList(ctx.save());
+      if (!items.length) root.append(el('div', 'v2-sub', '你還沒有東西可以用。去合成台（右上角 ⚒）做一個吧！'));
+      const grid = el('div', 'v2-grid');
+      for (const it of items) {
+        const b = el('button', 'v2-itemcard pick');
+        b.type = 'button';
+        b.append(itemIcon(it.id, 7), el('div', 'v2-itemname', it.word));
+        b.onclick = () => use(it.id);
+        grid.append(b);
+      }
+      root.append(grid, button('返回', () => show(ob.intro, 'talk')), button('離開', ctx.close));
+    } else {
+      root.append(button('太棒了！', ctx.close, 'v2-btn big primary'));
+    }
+  };
+  const use = (id: string) => {
+    const r = tryUse(ob, id);
+    if (!r.ok) { show(r.clue ?? '', 'pick'); return; }
+    const before = ctx.save();
+    const after = solve(before, ob.id);
+    ctx.setSave(after);
+    const learned = Object.values(RECIPES).filter((x) => !recipeUnlocked(before, x.syllable) && recipeUnlocked(after, x.syllable));
+    ctx.refresh();
+    show(ob.done, 'done', learned.length ? `✨ 你學會了新配方：${learned.map((x) => wordOf(x.syllable)).join('、')}` : '');
+  };
+  show(ob.intro, 'talk');
+  return root;
+}

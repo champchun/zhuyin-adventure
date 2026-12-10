@@ -2,9 +2,11 @@ import './style.css';
 import { SPECIES } from '../data/monsters';
 import { defaultStorage, loadV2, PARTNERS, peekV1Partner, saveV2 } from './core/save';
 import type { PartnerId, SaveV2 } from './core/save';
-import { itemList } from './core/inventory';
-import { solve, tryUse } from './core/obstacle';
+import { OBSTACLES } from './data/obstacles';
 import type { Obstacle } from './data/obstacles';
+import { renderCraft } from './ui/craftUi';
+import { renderBackpack, renderRecipes, renderUse } from './ui/panels';
+import type { PanelCtx } from './ui/panels';
 import { drawPartner } from './ui/partner';
 import { mountStage } from './ui/stage';
 import type { Stage } from './ui/stage';
@@ -63,38 +65,57 @@ function startExplore() {
   dispose?.(); dispose = undefined;
   const stageEl = el('div', 'v2-stage');
   const hud = el('div', 'v2-hud');
+  const progress = el('div', 'v2-progress');
+  const tools = el('div', 'v2-tools');
+  hud.append(progress, tools);
   const overlay = el('div', 'v2-overlay');
   overlay.hidden = true;
   app.replaceChildren(stageEl, hud, overlay);
-  const updateHud = () => { hud.textContent = `🎒 ${itemList(save).map((i) => i.word).join('、') || '（空）'}`; };
+  const updateHud = () => { progress.textContent = `通過 ${OBSTACLES.filter((o) => save.solved.includes(o.id)).length}／${OBSTACLES.length}`; };
   updateHud();
 
   let stage!: Stage;
+  let open = false;
+  const setSave = (s: SaveV2) => { save = s; saveV2(save, store); updateHud(); };
   const close = () => {
+    if (!open) return;
+    open = false;
     overlay.hidden = true;
     overlay.replaceChildren();
     updateHud();
-    stage.farm().resume(); // 一定要呼叫：場景在互動時被凍結，沒 resume 地圖就鎖死
+    stage.farm().resume(); // 一定要呼叫：場景被凍結，沒 resume 地圖就鎖死
   };
-  // 最小的互動提示（Task 3 會換成正式的合成台／背包介面）
-  const openInteract = (ob: Obstacle) => {
-    overlay.hidden = false;
+  const ctx: PanelCtx = { save: () => save, setSave, close, game: () => stage.game, refresh: () => stage.farm().refresh(true) };
+  /** 同時只開一個疊層；開了就凍結場景。 */
+  const openPanel = (build: () => HTMLElement): boolean => {
+    if (open) return false;
+    open = true;
+    stage.farm().freeze();
     const inner = el('div', 'v2-overlay-in');
-    const msg = el('div', 'v2-sub', ob.intro);
-    inner.append(msg);
-    for (const it of itemList(save)) {
-      inner.append(button(`用「${it.word}」`, () => {
-        const r = tryUse(ob, it.id);
-        if (r.ok) { save = solve(save, ob.id); saveV2(save, store); msg.textContent = ob.done; }
-        else msg.textContent = r.clue ?? '';
-      }));
-    }
-    inner.append(button('離開', close));
+    inner.append(build());
     overlay.replaceChildren(inner);
+    overlay.hidden = false;
+    overlay.scrollTop = 0;
+    return true;
   };
-  stage = mountStage(stageEl, { save: () => save, onInteract: openInteract });
+  const toolBtn = (label: string, title: string, build: () => HTMLElement) => {
+    const b = el('button', 'v2-tool', label);
+    b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+    b.onclick = () => { openPanel(build); };
+    tools.append(b);
+  };
+  toolBtn('⚒', '合成台', () => renderCraft(ctx, () => stage.farm().cheer()));
+  toolBtn('🎒', '背包', () => renderBackpack(ctx));
+  toolBtn('📖', '配方表', () => renderRecipes(ctx));
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  window.addEventListener('keydown', onKey);
+
+  stage = mountStage(stageEl, { save: () => save, onInteract: (ob: Obstacle) => {
+    // 場景在互動時已凍結；開不起來（理論上不會）也要解凍，避免鎖死
+    if (!openPanel(() => renderUse(ctx, ob))) stage.farm().resume();
+  } });
   (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; stage.farm().refresh(false); updateHud(); } };
-  dispose = () => { stage.dispose(); };
+  dispose = () => { window.removeEventListener('keydown', onKey); stage.dispose(); };
 }
 
 if (!save.partner) showPartner();
