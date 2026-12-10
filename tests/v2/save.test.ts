@@ -54,11 +54,11 @@ describe('peekV1Partner（只讀一代存檔）', () => {
 describe('二代存檔 loadV2 / saveV2', () => {
   it('沒有存檔：全新', () => {
     expect(loadV2(new Mem())).toEqual(newSaveV2());
-    expect(newSaveV2()).toEqual({ v: 2, partner: null, found: [], named: [], done: [], items: [], solved: [] });
+    expect(newSaveV2()).toEqual({ v: 2, partner: null, items: [], solved: [] });
   });
   it('存了再讀得回來', () => {
     const m = new Mem();
-    const s = { ...newSaveV2(), partner: 'momo' as const, found: ['ㄇㄚ'], named: ['horse1'], done: ['gate'] };
+    const s = { ...newSaveV2(), partner: 'momo' as const, items: ['ㄅㄨ'], solved: ['ob_rps'] };
     saveV2(s, m);
     expect(loadV2(m)).toEqual(s);
   });
@@ -75,20 +75,27 @@ describe('二代存檔 loadV2 / saveV2', () => {
     const m = new Mem();
     m.store.set(V2_KEY, 'oops');
     expect(loadV2(m)).toEqual(newSaveV2());
-    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'dragon', found: 'x', named: ['a', 3], done: null }));
-    expect(loadV2(m)).toEqual({ v: 2, partner: null, found: [], named: ['a'], done: [], items: [], solved: [] });
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'dragon', items: 'x', solved: ['a', 3] }));
+    expect(loadV2(m)).toEqual({ v: 2, partner: null, items: [], solved: ['a'] });
     m.store.set(V2_KEY, JSON.stringify({ v: 1, partner: 'bobo' }));
     expect(loadV2(m)).toEqual(newSaveV2());
   });
   it('items / solved：缺欄位補 []、壞資料過濾、存取得回來', () => {
     const m = new Mem();
-    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'bobo', found: [], named: [], done: [] }));
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'bobo' }));
     expect(loadV2(m)).toMatchObject({ items: [], solved: [] });
     m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: null, items: ['ㄅㄨ', 5, null], solved: 'x' }));
     expect(loadV2(m)).toMatchObject({ items: ['ㄅㄨ'], solved: [] });
     const s = { ...newSaveV2(), items: ['ㄅㄨ'], solved: ['ob_rps'] };
     saveV2(s, m);
     expect(loadV2(m)).toEqual(s);
+  });
+  it('舊存檔（含 found/named/done）：丟棄舊欄位、保留 partner 與新欄位', () => {
+    const m = new Mem();
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'momo', found: ['ㄇㄚ'], named: ['horse1'], done: ['gate'] }));
+    const s = loadV2(m);
+    expect(s).toEqual({ v: 2, partner: 'momo', items: [], solved: [] });
+    expect(Object.keys(s).sort()).toEqual(['items', 'partner', 'solved', 'v']);
   });
   it('PARTNERS 就是一代的三隻初始夥伴', () => { expect(PARTNERS).toEqual(['bobo', 'momo', 'popo']); });
 });

@@ -1,5 +1,5 @@
 // 農莊鎮探索地圖：40×14 格，五個區由左到右各 8 格寬（村口／馬廄／菜園／晾衣場／農舍）。
-// 區與區之間隔一道樹牆，牆的缺口在主路（y = 7）上，缺口放一扇柵欄門，前一區完成才開。
+// 區與區之間隔一道樹牆，牆的缺口在主路（y = 7）上；x=8、16、24 的缺口站著擋路者（見 data/obstacles），x=32 的缺口常開。
 // 地形字元對應一代的貼圖（唯讀使用）。
 export const T = 16;
 export const ZONE_W = 8;
@@ -49,30 +49,3 @@ function buildTiles(): string[] {
   return g.map((r) => r.join(''));
 }
 export const FARM_TILES: string[] = buildTiles();
-
-export interface FarmMon {
-  /** 非頭目：等於 zone1.ts 裡那隻怪物的 id；頭目：'boss'（四個名字鎖都找回才算打倒） */
-  id: string;
-  zone: string;
-  /** 怪物貼圖 key（src/v2/gfx/monsterArt2.ts） */
-  art: string;
-  x: number;
-  y: number;
-  ai: 'patrol' | 'chase';
-  /** 巡邏路線（接在起點後面，來回走） */
-  patrol?: Pt[];
-  boss?: boolean;
-}
-
-export const FARM_MONS: FarmMon[] = [
-  { id: 'horse1', zone: 'gate', art: 'v2_mon_horse', x: 5, y: 6, ai: 'patrol', patrol: [{ x: 5, y: 5 }] },
-  { id: 'mom1', zone: 'stable', art: 'v2_mon_mom', x: 12, y: 6, ai: 'patrol', patrol: [{ x: 13, y: 6 }] },
-  { id: 'horse2', zone: 'stable', art: 'v2_mon_horse', x: 10, y: 8, ai: 'patrol', patrol: [{ x: 11, y: 8 }] },
-  { id: 'dad1', zone: 'garden', art: 'v2_mon_dad', x: 18, y: 6, ai: 'patrol', patrol: [{ x: 19, y: 6 }] },
-  { id: 'eight1', zone: 'garden', art: 'v2_mon_eight', x: 21, y: 8, ai: 'patrol', patrol: [{ x: 20, y: 8 }] },
-  { id: 'pull1', zone: 'garden', art: 'v2_mon_carrot', x: 22, y: 6, ai: 'chase' },
-  { id: 'scarf1', zone: 'laundry', art: 'v2_mon_scarf', x: 26, y: 6, ai: 'patrol', patrol: [{ x: 27, y: 6 }] },
-  { id: 'crawl1', zone: 'laundry', art: 'v2_mon_worm', x: 29, y: 8, ai: 'patrol', patrol: [{ x: 28, y: 8 }] },
-  { id: 'hair1', zone: 'laundry', art: 'v2_mon_hair', x: 30, y: 6, ai: 'chase' },
-  { id: 'boss', zone: 'house', art: 'v2_mon_boss', x: 35, y: 6, ai: 'patrol', patrol: [{ x: 35, y: 5 }], boss: true },
-];

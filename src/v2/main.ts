@@ -1,11 +1,10 @@
 import './style.css';
 import { SPECIES } from '../data/monsters';
-import { applyBattleResult, photoPieces, zoneUnlocked } from './core/progress';
 import { defaultStorage, loadV2, PARTNERS, peekV1Partner, saveV2 } from './core/save';
 import type { PartnerId, SaveV2 } from './core/save';
-import { FARM_ZONES } from './data/zone1';
-import type { ZoneDef } from './data/zone1';
-import { mountBattle } from './ui/battleUi';
+import { itemList } from './core/inventory';
+import { solve, tryUse } from './core/obstacle';
+import type { Obstacle } from './data/obstacles';
 import { drawPartner } from './ui/partner';
 import { mountStage } from './ui/stage';
 import type { Stage } from './ui/stage';
@@ -60,33 +59,6 @@ function showPartner() {
   }
 }
 
-function showMenu() {
-  dispose?.(); dispose = undefined;
-  app.replaceChildren(el('h1', '', '農莊鎮'));
-  const ph = photoPieces(FARM_ZONES, save);
-  app.append(el('div', 'v2-photo', `🖼️ 全家福：${'🟧'.repeat(ph.have)}${'⬜'.repeat(ph.total - ph.have)}　${ph.have} / ${ph.total}`));
-  FARM_ZONES.forEach((z, i) => {
-    const open = zoneUnlocked(FARM_ZONES, save, i);
-    const mark = save.done.includes(z.id) ? '✅' : open ? '▶️' : '🔒';
-    const b = button(`${mark} ${i + 1}. ${z.name}`, () => startZone(z), 'v2-btn v2-zone');
-    b.disabled = !open;
-    app.append(b);
-  });
-}
-
-function startZone(z: ZoneDef) {
-  dispose?.();
-  app.replaceChildren(el('h1', '', z.name), el('div', 'v2-sub', z.intro));
-  const holder = el('div');
-  app.append(holder, button('← 回農莊鎮', showMenu));
-  dispose = mountBattle(holder, {
-    zone: z,
-    partner: save.partner,
-    found: save.found,
-    onEnd: (r) => { save = applyBattleResult(save, z.id, r); saveV2(save, store); },
-  });
-}
-
 function startExplore() {
   dispose?.(); dispose = undefined;
   const stageEl = el('div', 'v2-stage');
@@ -94,39 +66,36 @@ function startExplore() {
   const overlay = el('div', 'v2-overlay');
   overlay.hidden = true;
   app.replaceChildren(stageEl, hud, overlay);
-  const updateHud = () => {
-    const ph = photoPieces(FARM_ZONES, save);
-    hud.textContent = `🖼️ 全家福 ${ph.have} / ${ph.total}`;
-  };
+  const updateHud = () => { hud.textContent = `🎒 ${itemList(save).map((i) => i.word).join('、') || '（空）'}`; };
   updateHud();
 
   let stage!: Stage;
-  let battleDispose: (() => void) | undefined;
-  const closeBattle = () => {
-    battleDispose?.(); battleDispose = undefined;
+  const close = () => {
     overlay.hidden = true;
     overlay.replaceChildren();
-    stage.farm().resume(); // 一定要呼叫：場景在碰到怪物時被凍結，沒 resume 地圖就鎖死
+    updateHud();
+    stage.farm().resume(); // 一定要呼叫：場景在互動時被凍結，沒 resume 地圖就鎖死
   };
-  const openBattle = (z: ZoneDef) => {
+  // 最小的互動提示（Task 3 會換成正式的合成台／背包介面）
+  const openInteract = (ob: Obstacle) => {
     overlay.hidden = false;
     const inner = el('div', 'v2-overlay-in');
-    const holder = el('div');
-    inner.append(el('h1', '', z.name), el('div', 'v2-sub', z.intro), holder, button('← 回農莊', closeBattle));
+    const msg = el('div', 'v2-sub', ob.intro);
+    inner.append(msg);
+    for (const it of itemList(save)) {
+      inner.append(button(`用「${it.word}」`, () => {
+        const r = tryUse(ob, it.id);
+        if (r.ok) { save = solve(save, ob.id); saveV2(save, store); msg.textContent = ob.done; }
+        else msg.textContent = r.clue ?? '';
+      }));
+    }
+    inner.append(button('離開', close));
     overlay.replaceChildren(inner);
-    battleDispose = mountBattle(holder, {
-      zone: z, partner: save.partner, found: save.found,
-      onEnd: (r) => { save = applyBattleResult(save, z.id, r); saveV2(save, store); updateHud(); },
-    });
   };
-  stage = mountStage(stageEl, { save: () => save, onContact: openBattle });
-  (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; } };
-  dispose = () => { battleDispose?.(); stage.dispose(); };
+  stage = mountStage(stageEl, { save: () => save, onInteract: openInteract });
+  (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; stage.farm().refresh(false); updateHud(); } };
+  dispose = () => { stage.dispose(); };
 }
 
-const params = new URLSearchParams(location.search);
-const devZone = FARM_ZONES.find((z) => z.id === params.get('zone'));
 if (!save.partner) showPartner();
-else if (devZone) startZone(devZone);
-else if (params.get('menu') === '1') showMenu();
 else startExplore();

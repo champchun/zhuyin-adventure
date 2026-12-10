@@ -1,23 +1,20 @@
 // 探索地圖的純邏輯（不依賴 Phaser）。
-import { ZONE_W } from '../data/farmMap';
-import type { FarmMon, Pt } from '../data/farmMap';
-import { FARM_ZONES } from '../data/zone1';
-import type { ZoneDef } from '../data/zone1';
-import type { SaveV2 } from './save';
+import { ZONES_N, ZONE_W } from '../data/farmMap';
+import type { Pt } from '../data/farmMap';
+import type { Obstacle } from '../data/obstacles';
 
-export const zoneIndexAt = (x: number): number => Math.max(0, Math.min(FARM_ZONES.length - 1, Math.floor(x / ZONE_W)));
-export const zoneOfMon = (m: FarmMon): ZoneDef => FARM_ZONES.find((z) => z.id === m.zone)!;
+export type Dir = 'up' | 'down' | 'left' | 'right';
+export const DIR_VEC: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
-/** 第 i 道柵欄（守在 x = i × ZONE_W，通往第 i 區）：前一區完成才開；第 0 道（起點）永遠開。 */
-export const gateOpen = (save: SaveV2, i: number): boolean => i <= 0 || save.done.includes(FARM_ZONES[i - 1].id);
+export const zoneIndexAt = (x: number): number => Math.max(0, Math.min(ZONES_N - 1, Math.floor(x / ZONE_W)));
 
-/** 一區的名字全部找回才恢復彩色；逃走（沒找回）的就維持灰色。 */
-export const zoneColored = (zone: ZoneDef, save: SaveV2): boolean => zone.monsters.every((m) => save.named.includes(m.id));
+/** 某格上的擋路者（obstacles 傳尚未通過的那些）。 */
+export const obstacleAt = (x: number, y: number, obstacles: Obstacle[]): Obstacle | undefined => obstacles.find((o) => o.x === x && o.y === y);
 
-/** 地圖上還看不看得到這隻怪：名字找回了就不見；頭目要四個名字都找回才不見。 */
-export function monVisible(m: FarmMon, save: SaveV2): boolean {
-  if (m.boss) return !zoneColored(zoneOfMon(m), save);
-  return !save.named.includes(m.id);
+/** 主角朝著 dir 的那一格有擋路者才回傳。 */
+export function adjacentObstacle(pos: Pt, dir: Dir, obstacles: Obstacle[]): Obstacle | undefined {
+  const [dx, dy] = DIR_VEC[dir];
+  return obstacleAt(pos.x + dx, pos.y + dy, obstacles);
 }
 
 /** 廣度優先尋路。回傳走法（不含起點）；起點就符合目標回 []；走不到回 null。 */

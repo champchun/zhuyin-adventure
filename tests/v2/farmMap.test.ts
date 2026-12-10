@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCKED, FARM_MONS, FARM_TILES, MAP_H, MAP_W, PATH_Y, START, TILE_KEY, ZONE_W, walkableTile } from '../../src/v2/data/farmMap';
-import { FARM_ZONES } from '../../src/v2/data/zone1';
+import { BLOCKED, FARM_TILES, MAP_H, MAP_W, PATH_Y, START, ZONES_N, TILE_KEY, ZONE_W, walkableTile } from '../../src/v2/data/farmMap';
+import { OBSTACLES } from '../../src/v2/data/obstacles';
 
 describe('農莊鎮地圖', () => {
   it('14 列、每列 40 字，字元都有貼圖', () => {
@@ -12,7 +12,7 @@ describe('農莊鎮地圖', () => {
   });
   it('起點可走；四道圍牆的缺口（主路）可走；圍牆其他格擋路', () => {
     expect(walkableTile(FARM_TILES[START.y][START.x])).toBe(true);
-    for (let i = 1; i < FARM_ZONES.length; i++) {
+    for (let i = 1; i < ZONES_N; i++) {
       expect(walkableTile(FARM_TILES[PATH_Y][i * ZONE_W])).toBe(true);
       expect(BLOCKED.has(FARM_TILES[PATH_Y - 1][i * ZONE_W])).toBe(true);
       expect(BLOCKED.has(FARM_TILES[PATH_Y + 1][i * ZONE_W])).toBe(true);
@@ -36,40 +36,18 @@ describe('農莊鎮地圖', () => {
   });
 });
 
-describe('農莊鎮怪物擺放', () => {
-  const zoneRange = (id: string) => { const i = FARM_ZONES.findIndex((z) => z.id === id); return [i * ZONE_W, i * ZONE_W + ZONE_W - 1]; };
-  it('每個非頭目怪物剛好對到一隻地圖怪物；頭目區只有一隻頭目', () => {
-    for (const z of FARM_ZONES.filter((z) => !z.boss)) {
-      for (const m of z.monsters) {
-        const hits = FARM_MONS.filter((f) => f.id === m.id);
-        expect(hits.length, m.id).toBe(1);
-        expect(hits[0].zone).toBe(z.id);
-      }
-    }
-    const boss = FARM_MONS.filter((f) => f.boss);
-    expect(boss.length).toBe(1);
-    expect(boss[0].zone).toBe(FARM_ZONES.find((z) => z.boss)!.id);
-    const known = new Set(FARM_ZONES.filter((z) => !z.boss).flatMap((z) => z.monsters.map((m) => m.id)));
-    for (const f of FARM_MONS) if (!f.boss) expect(known.has(f.id), `多出來的 ${f.id}`).toBe(true);
-  });
-  it('起點與巡邏點都可走、在自己的區裡；巡邏點彼此相鄰；沒有兩隻同起點', () => {
-    const starts = new Set<string>();
-    for (const f of FARM_MONS) {
-      const [x0, x1] = zoneRange(f.zone);
-      const pts = [{ x: f.x, y: f.y }, ...(f.patrol ?? [])];
-      for (const p of pts) {
-        expect(walkableTile(FARM_TILES[p.y][p.x]), `${f.id} (${p.x},${p.y})`).toBe(true);
-        expect(p.x >= x0 && p.x <= x1, `${f.id} 超出自己的區`).toBe(true);
-      }
-      for (let i = 1; i < pts.length; i++) expect(Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)).toBe(1);
-      expect(starts.has(`${f.x},${f.y}`)).toBe(false);
-      starts.add(`${f.x},${f.y}`);
+describe('農莊鎮擋路者', () => {
+  it('三個擋路者都站在主路的圍牆缺口（x=8、16、24），缺口本身可走', () => {
+    expect(OBSTACLES.map((o) => [o.x, o.y])).toEqual([[8, PATH_Y], [16, PATH_Y], [24, PATH_Y]]);
+    for (const o of OBSTACLES) {
+      expect(o.x % ZONE_W).toBe(0);
+      expect(walkableTile(FARM_TILES[o.y][o.x])).toBe(true);
+      expect(BLOCKED.has(FARM_TILES[o.y - 1][o.x])).toBe(true);
+      expect(BLOCKED.has(FARM_TILES[o.y + 1][o.x])).toBe(true);
     }
   });
-  it('每隻怪物至少有一格貼著主路（走主路一定會碰到）', () => {
-    for (const f of FARM_MONS) {
-      const pts = [{ x: f.x, y: f.y }, ...(f.patrol ?? [])];
-      expect(pts.some((p) => Math.abs(p.y - PATH_Y) === 1), f.id).toBe(true);
-    }
+  it('x=32 的缺口沒有擋路者、可走（常開）', () => {
+    expect(OBSTACLES.some((o) => o.x === 32)).toBe(false);
+    expect(walkableTile(FARM_TILES[PATH_Y][32])).toBe(true);
   });
 });

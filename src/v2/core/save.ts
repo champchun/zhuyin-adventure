@@ -17,18 +17,12 @@ export function defaultStorage(): StorageLike {
 export interface SaveV2 {
   v: 2;
   partner: PartnerId | null;
-  /** 發現過的音節 */
-  found: string[];
-  /** 找回名字的怪物 id */
-  named: string[];
-  /** 打完（所有怪物都處理完）的區域 id */
-  done: string[];
   /** 持有物品（音節 key，不重複） */
   items: string[];
   /** 已通過的障礙 id */
   solved: string[];
 }
-export const newSaveV2 = (): SaveV2 => ({ v: 2, partner: null, found: [], named: [], done: [], items: [], solved: [] });
+export const newSaveV2 = (): SaveV2 => ({ v: 2, partner: null, items: [], solved: [] });
 
 /** 只看一眼一代存檔，回傳孩子帶的夥伴（party[active].species）；沒有、壞掉、不認得一律 null。 */
 export function peekV1Partner(st: StorageLike = defaultStorage()): PartnerId | null {
@@ -51,7 +45,7 @@ export function loadV2(st: StorageLike = defaultStorage()): SaveV2 {
   try {
     const d = JSON.parse(raw) as Partial<Record<keyof SaveV2, unknown>> | null;
     if (!d || d.v !== 2) return newSaveV2();
-    return { v: 2, partner: isPartner(d.partner) ? d.partner : null, found: strings(d.found), named: strings(d.named), done: strings(d.done), items: strings(d.items), solved: strings(d.solved) };
+    return { v: 2, partner: isPartner(d.partner) ? d.partner : null, items: strings(d.items), solved: strings(d.solved) };
   } catch { return newSaveV2(); }
 }
 export const saveV2 = (s: SaveV2, st: StorageLike = defaultStorage()): void => st.setItem(V2_KEY, JSON.stringify(s));

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, gateOpen, monVisible, zoneColored, zoneIndexAt } from '../../src/v2/core/explore';
+import { adjacentObstacle, findPath, obstacleAt, zoneIndexAt } from '../../src/v2/core/explore';
 import { newSaveV2 } from '../../src/v2/core/save';
-import { FARM_MONS } from '../../src/v2/data/farmMap';
-import { FARM_ZONES } from '../../src/v2/data/zone1';
-
-const save = (over: Partial<ReturnType<typeof newSaveV2>> = {}) => ({ ...newSaveV2(), ...over });
+import { activeObstacles } from '../../src/v2/core/obstacle';
+import { OBSTACLES } from '../../src/v2/data/obstacles';
 
 describe('zoneIndexAt', () => {
   it('每 8 格一區，最後一區到地圖盡頭', () => {
@@ -12,36 +10,25 @@ describe('zoneIndexAt', () => {
   });
 });
 
-describe('gateOpen', () => {
-  it('第 0 道（起點）永遠開；第 i 道要前一區完成', () => {
-    expect(gateOpen(save(), 0)).toBe(true);
-    expect(gateOpen(save(), 1)).toBe(false);
-    expect(gateOpen(save({ done: ['gate'] }), 1)).toBe(true);
-    expect(gateOpen(save({ done: ['gate'] }), 2)).toBe(false);
-    expect(gateOpen(save({ done: ['gate', 'stable', 'garden', 'laundry'] }), 4)).toBe(true);
+describe('obstacleAt / adjacentObstacle', () => {
+  const all = OBSTACLES;
+  it('obstacleAt：只認所在格', () => {
+    expect(obstacleAt(8, 7, all)?.id).toBe('ob_rps');
+    expect(obstacleAt(16, 7, all)?.id).toBe('ob_leaves');
+    expect(obstacleAt(7, 7, all)).toBeUndefined();
+    expect(obstacleAt(8, 6, all)).toBeUndefined();
   });
-});
-
-describe('zoneColored', () => {
-  const gate = FARM_ZONES[0], stable = FARM_ZONES[1];
-  it('一區的名字全部找回才恢復彩色；逃走（沒找回）維持灰色', () => {
-    expect(zoneColored(gate, save())).toBe(false);
-    expect(zoneColored(gate, save({ named: ['horse1'] }))).toBe(true);
-    expect(zoneColored(stable, save({ named: ['mom1'] }))).toBe(false);
-    expect(zoneColored(stable, save({ named: ['mom1', 'horse2'] }))).toBe(true);
+  it('adjacentObstacle：朝向那一格有擋路者才回傳', () => {
+    expect(adjacentObstacle({ x: 7, y: 7 }, 'right', all)?.id).toBe('ob_rps');
+    expect(adjacentObstacle({ x: 7, y: 7 }, 'left', all)).toBeUndefined();
+    expect(adjacentObstacle({ x: 7, y: 7 }, 'up', all)).toBeUndefined();
+    expect(adjacentObstacle({ x: 9, y: 7 }, 'left', all)?.id).toBe('ob_rps');
+    expect(adjacentObstacle({ x: 6, y: 7 }, 'right', all)).toBeUndefined(); // 隔一格不算
   });
-});
-
-describe('monVisible', () => {
-  const horse = FARM_MONS.find((m) => m.id === 'horse1')!;
-  const boss = FARM_MONS.find((m) => m.boss)!;
-  it('名字找回了就不見', () => {
-    expect(monVisible(horse, save())).toBe(true);
-    expect(monVisible(horse, save({ named: ['horse1'] }))).toBe(false);
-  });
-  it('頭目要四個名字都找回才不見', () => {
-    expect(monVisible(boss, save({ named: ['boss_dad', 'boss_mom', 'boss_scarf'] }))).toBe(true);
-    expect(monVisible(boss, save({ named: ['boss_dad', 'boss_mom', 'boss_scarf', 'boss_hair'] }))).toBe(false);
+  it('已通過的（不在 activeObstacles）不會回傳', () => {
+    const solved = { ...newSaveV2(), solved: ['ob_rps'] };
+    expect(adjacentObstacle({ x: 7, y: 7 }, 'right', activeObstacles(solved))).toBeUndefined();
+    expect(adjacentObstacle({ x: 15, y: 7 }, 'right', activeObstacles(solved))?.id).toBe('ob_leaves');
   });
 });
 
