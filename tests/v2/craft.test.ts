@@ -36,7 +36,8 @@ describe('合成台格子', () => {
   it('CRAFT_HAND 數量', () => {
     expect(CRAFT_HAND.c).toHaveLength(21);
     expect(CRAFT_HAND.m).toEqual(['ㄧ', 'ㄨ', 'ㄩ']);
-    expect(CRAFT_HAND.v).toHaveLength(16);
+    expect(CRAFT_HAND.v).toHaveLength(13);
+    for (const s of ['ㄧ', 'ㄨ', 'ㄩ']) expect(CRAFT_HAND.v).not.toContain(s);
   });
   it('place 只接受該格允許的符號，且不可變', () => {
     const e = emptySlots();
@@ -50,11 +51,13 @@ describe('合成台格子', () => {
     let s = emptySlots();
     expect(canCraft(s)).toBe(false);
     expect(slotParts(s)).toBeNull();
-    s = place(place(s, 'c', 'ㄅ'), 'v', 'ㄨ');
+    s = place(place(s, 'c', 'ㄅ'), 'm', 'ㄨ');
     expect(canCraft(s)).toBe(true);
-    expect(slotParts(s)).toEqual({ c: 'ㄅ', v: 'ㄨ' });
-    s = place(s, 'm', 'ㄨ');
-    expect(slotParts(s)).toEqual({ c: 'ㄅ', m: 'ㄨ', v: 'ㄨ' });
-    expect(canCraft(clearSlot(s, 'v'))).toBe(false);
+    expect(slotParts(s)).toEqual({ c: 'ㄅ', v: 'ㄨ' }); // 聲母＋介音 ＝ ㄅㄨ
+    s = place(s, 'v', 'ㄛ');
+    expect(slotParts(s)).toEqual({ c: 'ㄅ', m: 'ㄨ', v: 'ㄛ' });
+    s = clearSlot(clearSlot(s, 'm'), 'v');
+    expect(canCraft(s)).toBe(false);
+    expect(canCraft(place(s, 'v', 'ㄚ'))).toBe(true); // 聲母＋韻母 ＝ ㄅㄚ
   });
 });
