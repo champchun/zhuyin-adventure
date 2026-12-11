@@ -1,4 +1,5 @@
-// 合成台：三層格子（聲母／介音／韻母）＋符號卡。沒有任何懲罰：做不出來只會有提示。
+// 合成台：仿 Minecraft 合成視窗——上面是輸入格（聲母／介音／韻母）→ 箭頭 → 成品格，下面是符號背包格。
+// 沒有任何懲罰：做不出來只會有提示。點成品格＝取出（做出物品）。
 import { CRAFT_HAND, canCraft, clearSlot, craft, emptySlots, place, slotParts } from '../core/craft';
 import type { CraftSlots } from '../core/craft';
 import { playSymbol, playSyllable } from '../core/voice';
@@ -16,55 +17,69 @@ export function renderCraft(ctx: PanelCtx, cheer: () => void): HTMLElement {
   const root = el('div', 'v2-panel');
   let slots: CraftSlots = emptySlots();
 
-  const top = el('div', 'v2-sticky');
+  const win = el('div', 'mc-win');
   const h = el('div', 'v2-ph');
-  h.append(el('h2', '', '⚒ 合成台'), button('✕ 關閉', ctx.close, 'v2-btn big close'));
-  const slotRow = el('div', 'v2-slots');
-  const msg = el('div', 'v2-msg');
-  const actions = el('div', 'v2-actions');
-  const craftBtn = button('⚒ 合成', () => doCraft(), 'v2-btn big primary');
-  const clearBtn = button('清除', () => { slots = emptySlots(); msg.replaceChildren(); draw(); });
-  actions.append(craftBtn, clearBtn);
-  top.append(h, slotRow, actions, msg);
+  h.append(el('h2', 'mc-title', '合成'), button('✕ 關閉', ctx.close, 'v2-btn big close'));
 
-  const hand = el('div', 'v2-hand');
+  const craftRow = el('div', 'mc-craft');
+  const inputs = el('div', 'mc-inputs');
+  const arrow = el('div', 'mc-arrow', '➜');
+  const out = el('button', 'mc-slot mc-out');
+  out.type = 'button';
+  craftRow.append(inputs, arrow, out);
+
+  const msg = el('div', 'v2-msg mc-msg');
+  const clearBtn = button('全部清除', () => { slots = emptySlots(); msg.replaceChildren(); draw(); }, 'v2-btn mc-clear');
+
+  const inv = el('div', 'mc-inv');
   for (const L of LAYERS) {
-    const band = el('div', `v2-band ${L.cls}`);
-    band.append(el('div', 'v2-lab', L.k === 'm' ? '介音（可以不放）' : L.label));
-    const row = el('div', 'v2-row');
+    const sec = el('div', 'mc-sec');
+    sec.append(el('div', `mc-lab ${L.cls}`, L.label));
+    const grid = el('div', 'mc-grid');
     for (const sym of CRAFT_HAND[L.k]) {
-      const b = el('button', 'v2-cd', sym);
+      const b = el('button', 'mc-slot mc-sym', sym);
       b.type = 'button';
       b.onclick = () => { slots = place(slots, L.k, sym); msg.replaceChildren(); void playSymbol(sym); draw(); };
-      row.append(b);
+      grid.append(b);
     }
-    band.append(row);
-    hand.append(band);
+    sec.append(grid);
+    inv.append(sec);
   }
-  root.append(top, hand);
+
+  win.append(h, craftRow, msg, clearBtn, el('div', 'mc-lab2', '符號'), inv);
+  root.append(win);
 
   function draw() {
-    slotRow.replaceChildren();
+    inputs.replaceChildren();
     for (const L of LAYERS) {
       const v = slots[L.k];
-      const s = el('button', `v2-slot ${L.cls}`);
+      const s = el('button', `mc-slot mc-in ${L.cls}`);
       s.type = 'button';
-      s.append(el('span', 'v2-hintlab', v ? '' : L.label), el('span', '', v ?? ''));
+      s.append(el('span', 'mc-tag', v ? '' : L.label), el('span', 'mc-ch', v ?? ''));
       s.onclick = () => { if (v) { slots = clearSlot(slots, L.k); msg.replaceChildren(); draw(); } };
-      slotRow.append(s);
+      inputs.append(s);
     }
-    craftBtn.disabled = !canCraft(slots);
+    // 成品格：即時預覽（做得出來就顯示物品，點一下取出）
+    out.replaceChildren();
+    const parts = slotParts(slots);
+    const r = canCraft(slots) && parts ? craft(ctx.save(), parts) : null;
+    out.classList.toggle('ready', r?.kind === 'made');
+    if (r?.kind === 'made') {
+      out.append(itemIcon(r.key, 5), el('span', 'mc-word', r.word));
+    } else {
+      out.append(el('span', 'mc-ch dim', r ? '？' : ''));
+    }
   }
 
-  function doCraft() {
+  out.onclick = () => {
     const parts = slotParts(slots);
-    if (!parts) return;
+    if (!parts) { msg.replaceChildren(el('div', 'v2-soft', '先把符號放進上面的格子')); return; }
     const r = craft(ctx.save(), parts);
     msg.replaceChildren();
     if (r.kind === 'made') {
       ctx.setSave(r.save);
       const row = el('div', 'v2-made');
-      row.append(itemIcon(r.key, 7), el('div', '', `做出了 ${r.word}！`), el('div', 'v2-symbols', r.key));
+      row.append(itemIcon(r.key, 5), el('div', '', `做出了 ${r.word}！`), el('div', 'v2-symbols', r.key));
       msg.append(row);
       void playSyllable(r.key); // 沒有錄音就只顯示符號
       cheer();
@@ -73,7 +88,8 @@ export function renderCraft(ctx: PanelCtx, cheer: () => void): HTMLElement {
     } else {
       msg.append(el('div', 'v2-soft', r.note));
     }
-  }
+  };
+
   draw();
   return root;
 }
