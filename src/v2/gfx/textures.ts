@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { generateTextures } from '../../gfx/sprites';
 import { prepareCharacters } from './characterArt';
+import { prepareCritters } from './critterArt';
 import { prepareObstacles } from './obstacleArt';
 import { prepareTerrain, TERRAIN_KEYS } from './terrainArt';
 import { ensureGrey } from './zoneLayers';
@@ -12,4 +13,5 @@ export function prepareFarmTextures(scene: Phaser.Scene): void {
   prepareCharacters(scene);
   for (const k of TERRAIN_KEYS) ensureGrey(scene, k);
   prepareObstacles(scene);
+  prepareCritters(scene);
 }

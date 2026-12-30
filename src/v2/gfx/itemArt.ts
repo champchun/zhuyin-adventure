@@ -1,6 +1,7 @@
 // 物品圖示（16×16 點陣，給 DOM 用，不經過 Phaser）。鍵＝音節 key（ㄅㄨ=布、ㄈㄥ=風、ㄏㄨㄛ=火）。
 // 風格同其他像素圖：3～4 階明暗、深色輪廓、不用純黑。
 import { ellipse, line, mkGrid, outline, put, rect, toRows, hash } from './draw';
+import { CRITTER_ART } from './critterArt';
 import { parsePixels } from './pixelArt';
 import type { Palette } from './pixelArt';
 
@@ -142,8 +143,14 @@ const SOIL: ItemArt = (() => {
   return { rows: toRows(g), pal: { O: '#3e2a1e', h: '#c49264', a: '#9a6a42', b: '#74502e', c: '#523a22', w: '#d8a85c', n: '#c8ced8', N: '#f0f4fa' } };
 })();
 
+// 24 個小動物彩蛋：直接用場景貼圖的第 0 幀（16×16）。
+const CRITTER_ITEMS: Record<string, ItemArt> = Object.fromEntries(
+  Object.entries(CRITTER_ART).map(([k, a]) => [k, { rows: a.frames[0], pal: a.pal }]),
+);
+
 export const ITEM_ART: Record<string, ItemArt> = {
   'ㄅㄨ': CLOTH, 'ㄈㄥ': WIND, 'ㄏㄨㄛ': FIRE, 'ㄕㄨㄟ': WATER, 'ㄐㄧㄢ': SCISSORS, 'ㄕ': ROCK, 'ㄊㄨ': SOIL,
+  ...CRITTER_ITEMS,
 };
 
 export const itemRows = (id: string): string[] => ITEM_ART[id]?.rows ?? [];
