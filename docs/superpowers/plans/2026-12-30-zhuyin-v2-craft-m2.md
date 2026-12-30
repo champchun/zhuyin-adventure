@@ -38,12 +38,12 @@
   - `ObstacleKind = 'rps'|'leaves'|'fence'|'seed'|'knot'|'bridge'|'pot'`；`Obstacle.colors` 改為 **region id 字串陣列**（`string[]`）；`zoneColored(save, regionId)`（取代以索引的版本；`'plaza'` 永遠 true）。
   - `OBSTACLES`（七個，順序＝規格表）；`RECIPES` 加 `kind?: 'tool'|'critter'`（缺省 tool）。
   - `SaveV2.seen: string[]`；`markSeen(save, flag)`、`hasSeen(save, flag)`（放在 `core/save.ts`）。
-  - `CRITTERS: string[]`（`data/recipes.ts` 匯出，五個 key）與 `isCritter(key)`。
+  - `CRITTERS: string[]`（`data/recipes.ts` 匯出，24 個 key）、`isCritter(key)`、`critterDef(key)`；`data/critters.ts` 匯出 `CRITTER_DEFS`、`CritterBehavior`、`CritterFx`。
 - Consumes: 現有 `craft()`、`CRAFT_HAND`、`SYLLABLES`。
 
 規格要點：
-1. `SYLLABLES` 新增（word／file）：ㄕㄨㄟ 水 shui、ㄐㄧㄢ 剪 jian、ㄕ 石 shi、ㄊㄨ 土 tu、ㄇㄠ 貓 mao、ㄍㄡ 狗 gou、ㄏㄨㄚ 花 hua、ㄩ 魚 yu、ㄔㄜ 車 che（保留既有 15＋ㄈㄥ、ㄏㄨㄛ）。更新檔頭註解。
-2. `RECIPES`：七個主線依鏈設 `unlockedBy`（ㄅㄨ 無；ㄈㄥ→ob_rps；ㄏㄨㄛ→ob_leaves；ㄕㄨㄟ→ob_fence；ㄐㄧㄢ→ob_seed；ㄕ→ob_knot；ㄊㄨ→ob_bridge），每個有 `icon`（＝音節 key）與 `hint`（給小朋友的線索，例如水：「能讓乾乾的種子喝飽的東西」）。五個小動物 `kind: 'critter'`、無 `unlockedBy`、`hint` 例如「會喵喵叫的毛茸茸朋友」。
+1. `SYLLABLES` 新增（word／file）：ㄕㄨㄟ 水 shui、ㄐㄧㄢ 剪 jian、ㄕ 石 shi、ㄊㄨ 土 tu，加上規格表的 24 個小動物彩蛋（保留既有 15＋ㄈㄥ、ㄏㄨㄛ）。更新檔頭註解。
+2. `RECIPES`：七個主線依鏈設 `unlockedBy`（ㄅㄨ 無；ㄈㄥ→ob_rps；ㄏㄨㄛ→ob_leaves；ㄕㄨㄟ→ob_fence；ㄐㄧㄢ→ob_seed；ㄕ→ob_knot；ㄊㄨ→ob_bridge），每個有 `icon`（＝音節 key）與 `hint`（給小朋友的線索，例如水：「能讓乾乾的種子喝飽的東西」）。24 個小動物彩蛋（見規格表；兔因與土同 key 已剔除）：`data/critters.ts` 的 `CRITTER_DEFS`（key／word／behavior／say／fx／hint），每個在 RECIPES 有 `kind:'critter'`、無 `unlockedBy`。
 3. `OBSTACLES` 七個：`intro`／`clue`／`done` 用繁體中文、口吻是「忘記自己需要什麼的小角色／物件」（不是壞人）；`colors` 填 region id：ob_rps→`['east1']`、ob_leaves→`['east2']`、ob_fence→`['camp']`、ob_seed→`['garden']`、ob_knot→`['ranch']`、ob_bridge→`['stream']`、ob_pot→`['hill']`。（region id 由 Task 2 的資料定義，須一致。）
 4. `invalidNote`：沿用規則；`hasI` 要同時檢查 m／v；`c` 可能 undefined 時不可噴錯。
 5. `loadV2`：`seen` 用 `strings()` 補預設 `[]`；`newSaveV2` 含 `seen: []`；M1 舊存檔相容。`tests/v2/save.test.ts` 鎖住一代 key 只讀的測試必須保留。
@@ -92,27 +92,44 @@
 
 ---
 
-### Task 3: 新素材（擋路者、物品、小動物、NPC、合成台、？氣泡）
+### Task 3: 新素材（擋路者、主線物品、NPC、合成台、？氣泡）
 
 **Files:**
 - Modify: `src/v2/gfx/obstacleArt.ts`、`src/v2/gfx/itemArt.ts`、`src/v2/gfx/characterArt.ts`、`src/v2/gfx/textures.ts`、`src/v2/scenes/Boot.ts`（如需）
-- Create（可選）: `src/v2/gfx/critterArt.ts`
-- Test: `tests/v2/obstacleArt.test.ts`、`tests/v2/itemArt.test.ts`、`tests/v2/characterArt.test.ts`（沿用既有測試寫法；新增 `tests/v2/critterArt.test.ts` 若建檔）
+- Test: `tests/v2/obstacleArt.test.ts`、`tests/v2/itemArt.test.ts`、`tests/v2/characterArt.test.ts`（沿用既有測試寫法）
 
 **Interfaces:**
 - Produces:
   - `OB_ART` 補 `seed`（乾枯的種子，灰褐、蔫的小芽）、`knot`（纏成一團的繩結）、`bridge`（斷成兩截的木橋）、`pot`（空花盆）；沿用 M1 的 kind→`v2_ob_<kind>` 貼圖與 `_g` 灰版機制。
-  - `ITEM_ART` 補 `ㄕㄨㄟ`（水滴／水杯）、`ㄐㄧㄢ`（剪刀）、`ㄕ`（石頭）、`ㄊㄨ`（土堆／土袋）；另補五隻小動物的 `ITEM_ART`（key 同音節：ㄇㄠ 貓、ㄍㄡ 狗、ㄏㄨㄚ 花、ㄩ 魚、ㄔㄜ 車），供圖鑑與背包圖示用。
-  - 場景用小動物貼圖 `v2_critter_<key>`（會走動的小精靈，16×16 內；貓狗各 2 幀走路，魚／花／車可用上下浮動即可，只需 1 幀）；`critterTextureKey(key)` 匯出。
+  - `ITEM_ART` 補 `ㄕㄨㄟ`（水滴／水杯）、`ㄐㄧㄢ`（剪刀）、`ㄕ`（石頭）、`ㄊㄨ`（土堆／土袋）。
   - NPC 貼圖 `v2_npc_doctor`（嘟嘟博士，白鬍子長袍）、`v2_npc_granny`（星星婆婆）、`v2_npc_grandpa`（金幣爺爺）；合成台 `v2_table`（木合成台，格子紋面）；問號氣泡 `v2_qmark`（8×8 左右，黃底白字「？」感）。
   - `npcTextureKey(id: 'doctor'|'granny'|'grandpa')`。
 - Consumes: `parsePixels`／`drawPixels`、`ensureGrey`（灰版自動產生，擋路者與 NPC 不需灰版；NPC 只在彩色 region 出現）。
 
-- [ ] **Step 1: 寫失敗測試**：每張新圖都是矩形（每列等長）、只用調色盤內的字元、含至少 3 種顏色、沒有純黑 `#000000`（沿用 M1 的檢查方式）；`ITEM_ART` 含十六個 key（M1 三個＋新四個主線＋五小動物，共 12，注意：ㄅㄨ ㄈㄥ ㄏㄨㄛ ㄕㄨㄟ ㄐㄧㄢ ㄕ ㄊㄨ ＝7 主線 ＋5 小動物＝12）；`OB_ART` 七個 kind 齊全。
+- [ ] **Step 1: 寫失敗測試**：每張新圖都是矩形（每列等長）、只用調色盤內的字元、含至少 3 種顏色、沒有純黑 `#000000`（沿用 M1 的檢查方式）；`ITEM_ART` 含七個主線 key（ㄅㄨ ㄈㄥ ㄏㄨㄛ ㄕㄨㄟ ㄐㄧㄢ ㄕ ㄊㄨ）；`OB_ART` 七個 kind 齊全。
 - [ ] **Step 2: 跑測試確認失敗**
 - [ ] **Step 3: 實作** 全部素材；在 `prepareFarmTextures`／`prepareObstacles`／`prepareCharacters` 註冊。
 - [ ] **Step 4: 目視驗證**：寫一個 Playwright 腳本（scratchpad）開一張「素材總覽」截圖（把每個貼圖用 `page.evaluate` 畫到 canvas 放大 6 倍排成一張圖；或暫時用 `window.__v2` 取得貼圖後 drawImage），檢查風格一致、辨識度（灰版也要看得出是什麼）。路徑寫進報告檔。
 - [ ] **Step 5: tsc 乾淨、全部測試通過；Commit**（`二代 M2：七位擋路者、物品、小動物、NPC 與合成台素材`）
+
+---
+
+### Task 3b: 24 個小動物彩蛋素材
+
+**Files:**
+- Create: `src/v2/gfx/critterArt.ts`
+- Modify: `src/v2/gfx/itemArt.ts`（`ITEM_ART` 加 24 個 key 供圖鑑／合成成品格圖示用）、`src/v2/gfx/textures.ts`／`Boot`（註冊）
+- Test: `tests/v2/critterArt.test.ts`
+
+**Interfaces:**
+- Produces: `critterTextureKey(key: string, frame = 0): string`（`v2_critter_<拼音 file>_<frame>`）；每個 `CRITTER_DEFS` 都有場景貼圖（16×16 內，SNES 風格）：`walker` 類（貓狗魚雞鴨豬羊熊蛙車）各 2 幀（走路／換腳或擺動），`prop` 與 `floater` 類 1 幀即可（floater 可畫稍大，≤24×16）。另有 12×12 以內的特效小圖 `v2_fx_<fx>`（九種：heart splash petal leaf rain sparkle note bubble puff），以及 `v2_say` 氣泡底圖（可用文字加圓角矩形在場景程式畫，不一定要貼圖）。`ITEM_ART` 對每個 critter key 有物品圖（可直接用 frame 0 的圖放大，或另畫更精緻版本）。
+- Consumes: Task 1 的 `CRITTER_DEFS`。
+
+- [ ] **Step 1: 寫失敗測試**：每個 `CRITTER_DEFS` key 都有場景貼圖資料與 `ITEM_ART`；walker 有 2 幀；每張圖矩形、只用調色盤字元、≥3 色、無純黑；九種 fx 圖都存在。
+- [ ] **Step 2: 跑測試確認失敗**
+- [ ] **Step 3: 實作** 全部素材（24 隻風格一致、圖形一眼可辨：貓有三角耳與尾巴、鴨有扁嘴、車有輪子等）。
+- [ ] **Step 4: 目視驗證**：Playwright 產生「小動物總覽」圖（每隻放大 6 倍排成 6×4 網格，標名稱），逐隻檢查可辨識度；不合格的重畫。路徑寫進報告檔。
+- [ ] **Step 5: tsc 乾淨、全部測試通過；Commit**（`二代 M2：24 個小動物彩蛋素材`）
 
 ---
 
@@ -127,22 +144,27 @@
 - Produces:
   - `FarmHooks.onInteract` 改為 `(t: Interactable) => void`，`type Interactable = { kind: 'obstacle'; ob: Obstacle } | { kind: 'table' } | { kind: 'npc'; id: 'doctor'|'granny'|'grandpa' }`。
   - `FarmScene`：面對合成台／NPC 按 Space／Enter 或點它（走到旁邊後）觸發；擋路者行為不變。
-  - `core/critters.ts`：`ownedCritters(save): string[]`（`save.items` ∩ `CRITTERS`）、`isPartyReady(save): boolean`（七位擋路者全 solved）、`needsParty(save): boolean`（`isPartyReady && !hasSeen(save,'partySeen')`）、`wanderStep(pos, rand, walkable): Pt`（純隨機步；`rand` 注入以便測試，只走可走格、不離開彩色 region）。
+  - `core/critters.ts`：`ownedCritters(save): string[]`（`save.items` ∩ `CRITTERS`，依 `CRITTERS` 順序）、`isPartyReady(save): boolean`（七位擋路者全 solved）、`needsParty(save): boolean`（`isPartyReady && !hasSeen(save,'partySeen')`）、`wanderStep(pos, rand, walkable): Pt`（純隨機步；`rand` 注入以便測試，只走可走格、不離開彩色 region）。
   - `data/story.ts`：`DOCTOR_INTRO: string[]`（第一次進場：無聲大霧把拼在一起的聲音拆散、小鎮變灰白、這是合成台、先拼 ㄅ＋ㄨ 試試看，3～5 句）、`DOCTOR_HINTS`（依已通過數量給下一步提示，至少 7 句，對應各擋路者方向）、`PARTY_LINES: {who:string; text:string}[]`（博士、夥伴、星星婆婆、金幣爺爺、小動物們，結尾稱號感謝；口吻同一代 `ENDING_LINES`）。
 - Consumes: Task 2 的 TABLE、REGIONS；Task 3 的貼圖與 `critterTextureKey`、`npcTextureKey`。
 
 規格要點：
 1. 博士站在合成台旁（廣場，例如 (14,9)），第一次與他對話（`seen` 無 `introSeen`）播 `DOCTOR_INTRO` 並 `markSeen`；之後按目前進度給 `DOCTOR_HINTS`。遊戲開始（進場）時若沒看過 intro，自動走到「可互動」狀態前不強迫；但**進場自動播一次**博士的開場對話（凍結→對話→關閉→resume）。
 2. 灰白擋路者（還沒通過的）頭上放 `v2_qmark`，上下微微跳動（tween，yoyo、重複）；通過後與擋路者一起消失。
-3. 小動物：`ownedCritters` 對應的小精靈在**已彩色的 region**內隨機漫步（每隻每 600–1200ms 走一步，不重疊主角站的格子可略）；合成出新的小動物（`refresh` 或 `onCrafted` 後）立刻出現在合成台旁。`wanderStep` 純邏輯有測試。
-4. 結局派對：`needsParty(save)` 在 `resume()`／`refresh()` 後成立時觸發一次——全鎮所有 region 變彩色（本來就是），星星婆婆與金幣爺爺在廣場出現，所有小動物集合到廣場並上下跳舞（tween），播 `PARTY_LINES` 對話後 `markSeen(save,'partySeen')`、存檔；之後回到自由探索，NPC 與小動物留在廣場。
+3. 小動物（依 `CRITTER_DEFS.behavior` 三種模板，共用一套場景程式，不為個別動物寫專屬邏輯）：
+   - `walker`：在已彩色 region 內隨機漫步（每隻每 600–1200ms 一步，`wanderStep` 純函式、`rand` 注入）；魚在原地小跳。
+   - `prop`：固定在廣場附近的固定格（依 key 決定、互不重疊、不擋出生點／合成台前一格／各動線口；純函式 `propSlot(key, index)` 有測試），靜止，輕微擺動（tween）。
+   - `floater`：貼圖深度高於地面，沿固定高度水平慢飄、到邊緣循環。
+   - 點擊（或走到旁邊按互動）任何小動物：顯示 `say` 氣泡 1.2 秒＋對應 `fx` 粒子（用 `v2_fx_<fx>` 小圖往上飄散的簡單 tween），不開疊層、不凍結場景。
+   - 新做出的小動物立刻出現（walker 從合成台旁出現）。
+4. 結局派對：`needsParty(save)` 在 `resume()`／`refresh()` 後成立時觸發一次——全鎮所有 region 變彩色（本來就是），星星婆婆與金幣爺爺在廣場出現，所有小動物（含 prop／floater）集合到廣場並上下跳舞（tween），播 `PARTY_LINES` 對話後 `markSeen(save,'partySeen')`、存檔；之後回到自由探索，NPC 與小動物留在廣場。
 5. 通過擋路者時加一圈「彩色波紋」：在該擋路者位置畫一個從小變大淡出的圓環（Phaser Graphics tween）搭配既有的彩層淡入。
 6. `main.ts`：`onInteract` 依種類開對應疊層（合成台→`renderCraft`、NPC→`renderTalk`、擋路者→`renderUse`）；每條路徑都要保證 `close()` 之後 `resume()`。HUD 進度文字改 `通過 n／7`。
 
-- [ ] **Step 1: 寫失敗測試**：`ownedCritters`、`isPartyReady`（6 位不是、7 位才是）、`needsParty`（看過就 false）、`wanderStep`（固定 rand 序列→預期方向；不可走時原地不動；不會走出可走集合）、`DOCTOR_HINTS` 長度與每句非空、`PARTY_LINES` 非空且包含博士／婆婆／爺爺。
+- [ ] **Step 1: 寫失敗測試**：`ownedCritters`、`isPartyReady`（6 位不是、7 位才是）、`needsParty`（看過就 false）、`propSlot`（24 個互不重複且皆可走、不在禁用格）、`wanderStep`（固定 rand 序列→預期方向；不可走時原地不動；不會走出可走集合）、`DOCTOR_HINTS` 長度與每句非空、`PARTY_LINES` 非空且包含博士／婆婆／爺爺。
 - [ ] **Step 2: 跑測試確認失敗**
 - [ ] **Step 3: 實作**（場景＋`main.ts`＋`panels.renderTalk`＋`story`＋`critters`）。
-- [ ] **Step 4: 煙霧測試**（Playwright，腳本放 scratchpad）：開場對話出現並可關閉（關閉後地圖可走）；點合成台開合成台；用 `window.__v2.setSave` 設成 solved 前六位＋有 ㄊㄨ 配方後讓花盆通過→派對對話出現、播完後 `partySeen` 為 true；做出貓後 `ownedCritters` 含 ㄇㄠ。把結果與一張派對截圖路徑寫進報告檔。
+- [ ] **Step 4: 煙霧測試**（Playwright，腳本放 scratchpad）：開場對話出現並可關閉（關閉後地圖可走）；點合成台開合成台；用 `window.__v2.setSave` 設成 solved 前六位＋有 ㄊㄨ 配方後讓花盆通過→派對對話出現、播完後 `partySeen` 為 true；做出貓後 `ownedCritters` 含 ㄇㄠ 且貓出現在場景、點它冒出「喵～」氣泡。把結果與一張派對截圖路徑寫進報告檔。
 - [ ] **Step 5: tsc 乾淨、全部測試通過；Commit**（`二代 M2：合成台、NPC、小動物與結局派對`）
 
 ---
@@ -182,11 +204,11 @@
 - Test: `tests/v2/panels.test.ts`（純資料部分）
 
 **Interfaces:**
-- Produces: `recipeEntries(save): { key: string; kind: 'tool'|'critter'; state: 'known'|'hint'|'unknown' }[]`（純函式，放 `core/inventory.ts` 或新檔 `core/book.ts`；`known`＝工具配方已解鎖 或 小動物已發現；`hint`＝工具配方未解鎖（顯示「？」＋提示）；`unknown`＝小動物未發現（剪影「？」，不給提示））。
+- Produces: `recipeEntries(save): { key: string; kind: 'tool'|'critter'; state: 'known'|'hint'|'unknown' }[]`（依 RECIPES／CRITTER_DEFS 順序，7＋24 筆）（純函式，放 `core/inventory.ts` 或新檔 `core/book.ts`；`known`＝工具配方已解鎖 或 小動物已發現；`hint`＝工具配方未解鎖（顯示「？」＋提示）；`unknown`＝小動物未發現（剪影「？」，不給提示））。
 - Consumes: Task 1 的 `RECIPES`、`CRITTERS`、`isCritter`。
 
 規格要點：
-1. 背包（只列 tool 類物品）、配方表（分兩區：「配方」＝七個主線；「小動物圖鑑」＝五個彩蛋）、使用物品面板，全部套 `.mc-win` 石頭視窗外觀（卡片用石頭格子 `.mc-slot` 風格，不再用深紫圓角卡）；關閉鈕沿用。使用物品面板裡不列小動物。
+1. 背包（只列 tool 類物品）、配方表（分兩區：「配方」＝七個主線；「小動物圖鑑」＝24 個彩蛋（網格，格子小一點，已發現數量顯示「n／24」））、使用物品面板，全部套 `.mc-win` 石頭視窗外觀（卡片用石頭格子 `.mc-slot` 風格，不再用深紫圓角卡）；關閉鈕沿用。使用物品面板裡不列小動物。
 2. 配方表主線卡：已解鎖顯示物品圖＋名稱＋「ㄅ ＋ ㄨ」之類拆解；未解鎖顯示「？」＋提示。圖鑑卡：未發現顯示剪影「？」，已發現顯示圖＋名稱＋拆解。
 3. 灰白擋路者的 `使用物品` 面板沿用 M1 流程；「學會新配方」提示改為列出新解鎖配方名稱。
 4. 保持所有面板在 390 寬手機不橫向溢出。
