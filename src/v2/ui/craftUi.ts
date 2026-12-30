@@ -2,7 +2,9 @@
 // 沒有任何懲罰：做不出來只會有提示。點成品格＝取出（做出物品）。
 import { CRAFT_HAND, canCraft, clearSlot, craft, emptySlots, place, slotParts } from '../core/craft';
 import type { CraftSlots } from '../core/craft';
+import { recordCritter } from '../core/save';
 import { playSymbol, playSyllable } from '../core/voice';
+import { CRITTERS } from '../data/recipes';
 import { button, el, itemIcon } from './panels';
 import type { PanelCtx } from './panels';
 
@@ -80,7 +82,8 @@ export function renderCraft(ctx: PanelCtx, cheer: () => void): HTMLElement {
     const r = craft(ctx.save(), parts);
     msg.replaceChildren();
     if (r.kind === 'made') {
-      ctx.setSave(r.save);
+      // 彩蛋小動物掉在做出它的這張地圖上（第一次才記錄）
+      ctx.setSave(CRITTERS.includes(r.key) ? recordCritter(r.save, r.key, ctx.save().mapId) : r.save);
       const row = el('div', 'v2-made');
       row.append(itemIcon(r.key, 5), el('div', '', `做出了 ${r.word}！`), el('div', 'v2-symbols', r.key));
       msg.append(row);

@@ -1,6 +1,6 @@
 import './style.css';
 import { SPECIES } from '../data/monsters';
-import { defaultStorage, hasSeen, loadV2, markSeen, PARTNERS, peekV1Partner, saveV2 } from './core/save';
+import { defaultStorage, hasSeen, loadV2, markSeen, PARTNERS, peekV1Partner, saveV2, setMap } from './core/save';
 import type { PartnerId, SaveV2 } from './core/save';
 import { OBSTACLES } from './data/obstacles';
 import { PARTY_LINES, DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NAME, GRANDPA_LINES, GRANNY_LINES, doctorHint } from './data/story';
@@ -67,21 +67,21 @@ function showPartner() {
 
 function startExplore() {
   dispose?.(); dispose = undefined;
+  const padWanted = shouldShowTouchPad();
   const stageEl = el('div', 'v2-stage');
   const hud = el('div', 'v2-hud');
   const progress = el('div', 'v2-progress');
-  const tools = el('div', 'v2-tools');
-  hud.append(progress, tools);
+  const tools = el('div', padWanted ? 'v2-tools with-pad' : 'v2-tools');
+  hud.append(progress);
   const overlay = el('div', 'v2-overlay');
   overlay.hidden = true;
-  app.replaceChildren(stageEl, hud, overlay);
+  app.replaceChildren(stageEl, hud, tools, overlay);
   const updateHud = () => { progress.textContent = `通過 ${OBSTACLES.filter((o) => save.solved.includes(o.id)).length}／${OBSTACLES.length}`; };
   updateHud();
 
   let stage!: Stage;
   let open = false;
   let pad: TouchPad | undefined;
-  const padWanted = shouldShowTouchPad();
   const setSave = (s: SaveV2) => { save = s; saveV2(save, store); updateHud(); };
   /** 這個疊層關掉時要做的事（派對對話：不管播完或按 ✕／Esc，都記下 partySeen）。 */
   let onCloseOnce: (() => void) | undefined;
@@ -95,14 +95,16 @@ function startExplore() {
     updateHud();
     stage.farm().resume(); // 一定要呼叫：場景被凍結，沒 resume 地圖就鎖死
     pad?.setVisible(padWanted); // 與 resume 成對：疊層關了就把 D-Pad 還回來
+    tools.hidden = false;
   };
   const ctx: PanelCtx = { save: () => save, setSave, close, game: () => stage.game, refresh: () => stage.farm().refresh(true) };
   /** 同時只開一個疊層；開了就凍結場景。 */
   const openPanel = (build: () => HTMLElement, dock = false): boolean => {
-    if (open) return false;
+    if (open || stage.farm().isSwitching()) return false;
     open = true;
     stage.farm().freeze();
     pad?.setVisible(false); // 與 freeze 成對
+    tools.hidden = true;
     overlay.classList.toggle('dock', dock);
     const inner = el('div', 'v2-overlay-in');
     inner.append(build());
@@ -138,14 +140,14 @@ function startExplore() {
     return talk(say(DOCTOR_NAME, [doctorHint(save.solved), ...(OBSTACLES.every((o) => save.solved.includes(o.id)) ? [DOCTOR_FREE_TALK] : [])]));
   };
   /** 場景沒有東西要處理（開不起來也要解凍，避免鎖死）。 */
-  const settle = (ok: boolean) => { if (!ok) { stage.farm().resume(); pad?.setVisible(padWanted); } };
+  const settle = (ok: boolean) => { if (!ok) { stage.farm().resume(); pad?.setVisible(padWanted); tools.hidden = false; } };
 
   stage = mountStage(stageEl, {
     save: () => save,
+    onMap: (id) => { if (save.mapId !== id) setSave(setMap(save, id)); },
     onInteract: (t: Interactable) => {
       // 場景在互動時已凍結
       if (t.kind === 'obstacle') settle(openPanel(() => renderUse(ctx, t.ob)));
-      else if (t.kind === 'table') settle(openPanel(() => renderCraft(ctx, () => stage.farm().cheer())));
       else if (t.id === 'doctor') settle(doctorTalk());
       else settle(talk(say(t.id === 'granny' ? '星星婆婆' : '金幣爺爺', t.id === 'granny' ? GRANNY_LINES : GRANDPA_LINES)));
     },
