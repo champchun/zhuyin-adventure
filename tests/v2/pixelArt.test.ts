@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePixels } from '../../src/v2/gfx/pixelArt';
-import { grassVariant, MAP_H, MAP_W } from '../../src/v2/data/farmMap';
+import { grassVariant, MAP_H, MAP_W } from '../../src/v2/data/maps';
 
 describe('parsePixels', () => {
   const pal = { a: '#ff0000', b: '#00ff00' };

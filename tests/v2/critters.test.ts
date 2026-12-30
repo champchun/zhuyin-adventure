@@ -49,7 +49,7 @@ describe('彩蛋資料', () => {
 import { SPAWN, isPartyReady, needsParty, ownedCritters, partyCritters, plazaCandidates, propSlot, wanderStep } from '../../src/v2/core/critters';
 import { CRITTERS } from '../../src/v2/data/recipes';
 import { OBSTACLES } from '../../src/v2/data/obstacles';
-import { FARM_TILES, NPC_POS, START, TABLE, walkableTile } from '../../src/v2/data/farmMap';
+import { MAPS, MAP_IDS, walkableTile } from '../../src/v2/data/maps';
 import { critterMapOf, markSeen, recordCritter } from '../../src/v2/core/save';
 import { regionIdAt } from '../../src/v2/data/regions';
 
@@ -114,22 +114,26 @@ describe('wanderStep', () => {
 
 describe('propSlot', () => {
   const slots = CRITTERS.map((k, i) => propSlot(k, i));
-  it('24 個互不重複，且都是可走的廣場格', () => {
+  it('24 個互不重複，且都是農莊安全區的可走格', () => {
     expect(new Set(slots.map((s) => `${s.x},${s.y}`)).size).toBe(24);
-    for (const s of slots) { expect(walkableTile(FARM_TILES[s.y][s.x])).toBe(true); expect(regionIdAt('farm', s.x, s.y)).toBe('farm_start'); }
+    for (const s of slots) { expect(walkableTile(MAPS.farm.tiles[s.y][s.x])).toBe(true); expect(regionIdAt('farm', s.x, s.y)).toBe('farm_start'); }
   });
-  it('不在出生點、合成台前一格、NPC、主幹道、擋路者接近格', () => {
+  it('不在出生點、NPC、主幹道、門與抵達點、擋路者接近格', () => {
     for (const s of slots) {
-      expect(s).not.toEqual(START);
-      expect(s).not.toEqual({ x: TABLE.x, y: TABLE.y + 1 });
-      for (const n of Object.values(NPC_POS)) expect(s).not.toEqual(n);
-      expect(s.x === TABLE.x || s.y === START.y).toBe(false);
-      for (const o of OBSTACLES) expect(Math.abs(o.x - s.x) + Math.abs(o.y - s.y)).toBeGreaterThan(1);
+      expect(s).not.toEqual(MAPS.farm.start);
+      for (const n of MAPS.farm.npcs) expect(s).not.toEqual({ x: n.x, y: n.y });
+      expect(s.y).not.toBe(MAPS.farm.start.y);
+      for (const o of OBSTACLES.filter((a) => a.map === 'farm')) expect(Math.abs(o.x - s.x) + Math.abs(o.y - s.y)).toBeGreaterThan(1);
     }
   });
-  it('候選格夠多、小動物出生格與 NPC 格可走', () => {
-    expect(plazaCandidates().length).toBeGreaterThanOrEqual(24);
-    expect(walkableTile(FARM_TILES[SPAWN.y][SPAWN.x])).toBe(true);
-    for (const n of Object.values(NPC_POS)) expect(walkableTile(FARM_TILES[n.y][n.x])).toBe(true);
+  it('每張圖的候選格都夠多、都可走、都在安全區；小動物出生格可走', () => {
+    for (const id of MAP_IDS) {
+      const c = plazaCandidates(id);
+      expect(c.length, id).toBeGreaterThanOrEqual(24);
+      for (const p of c) { expect(walkableTile(MAPS[id].tiles[p.y][p.x])).toBe(true); expect(regionIdAt(id, p.x, p.y)).toBe(MAPS[id].safeRegion); }
+      expect(new Set(CRITTERS.map((k, i) => propSlot(k, i, id)).map((p) => `${p.x},${p.y}`)).size, id).toBe(24);
+    }
+    expect(walkableTile(MAPS.farm.tiles[SPAWN.y][SPAWN.x])).toBe(true);
+    expect(regionIdAt('farm', SPAWN.x, SPAWN.y)).toBe('farm_start');
   });
 });

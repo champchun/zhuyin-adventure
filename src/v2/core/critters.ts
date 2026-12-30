@@ -1,10 +1,9 @@
 // 小動物彩蛋的純邏輯（不依賴 Phaser）：持有、派對條件、隨機漫步、固定格。
 import { CRITTERS } from '../data/recipes';
-import { FARM_TILES, NPC_POS, START, TABLE, walkableTile } from '../data/farmMap';
-import type { Pt } from '../data/farmMap';
+import { MAPS, MAP_IDS, walkableTile } from '../data/maps';
+import type { MapDef, MapId, Pt } from '../data/maps';
 import { OBSTACLES } from '../data/obstacles';
 import { regionIdAt } from '../data/regions';
-import type { MapId } from '../data/maps';
 import { critterMapOf, hasSeen } from './save';
 import type { SaveV2 } from './save';
 
@@ -26,8 +25,8 @@ export const needsParty = (save: SaveV2): boolean => isPartyReady(save) && !hasS
 /** 魚這類 walker 原地小跳，不漫步。 */
 export const STATIONARY = ['ㄩ'];
 
-/** 小動物出現在合成台旁（廣場，不在合成台正前方）。 */
-export const SPAWN: Pt = { x: 16, y: 10 };
+/** 小動物出現的格子（農莊安全區，不在主幹道上）。 */
+export const SPAWN: Pt = { x: 6, y: 9 };
 
 /** 純隨機步：rand() 只呼叫一次。<0.2 原地；其餘依序平分上下左右。不可走就原地不動。 */
 export function wanderStep(pos: Pt, rand: () => number, walkable: (x: number, y: number) => boolean): Pt {
@@ -39,36 +38,43 @@ export function wanderStep(pos: Pt, rand: () => number, walkable: (x: number, y:
   return walkable(n.x, n.y) ? n : pos;
 }
 
-/** 永遠不能放東西的格子：出生點、合成台正前方、博士與婆婆爺爺的格子、各動線口與擋路者的接近格、主幹道。 */
-function forbidden(x: number, y: number): boolean {
-  if (x === START.x && y === START.y) return true;
-  if (x === TABLE.x && y === TABLE.y + 1) return true;
-  if (x === TABLE.x || y === START.y) return true; // 十字主幹道（含四個動線口）
-  for (const p of Object.values(NPC_POS)) if (p.x === x && p.y === y) return true;
-  for (const o of OBSTACLES) if (Math.abs(o.x - x) + Math.abs(o.y - y) <= 1) return true;
+/** 永遠不能放東西的格子：出生點所在的橫列（主幹道）、各門與抵達點、NPC 格、擋路者的接近格。 */
+function forbidden(map: MapDef, x: number, y: number): boolean {
+  if (y === map.start.y) return true;
+  for (const d of map.doors) if (d.x === x && d.y === y) return true;
+  for (const id of MAP_IDS) for (const d of MAPS[id].doors) if (d.to === map.id && d.arrive.x === x && d.arrive.y === y) return true;
+  for (const n of map.npcs) if (n.x === x && n.y === y) return true;
+  for (const o of OBSTACLES) if (o.map === map.id && Math.abs(o.x - x) + Math.abs(o.y - y) <= 1) return true;
   return false;
 }
 
-/** TODO(M2b-TB)：仍用舊 32×24 農莊資料，Task B／C 改成各圖自己的擺放格。
- * 廣場上可以放東西的格子（彩色的 plaza、可走、不在禁用格；依掃描順序）。 */
-export function plazaCandidates(): Pt[] {
+/** 某張圖的安全區（永遠彩色）上，可以放小動物／小物的格子（可走、不在禁用格；依掃描順序）。 */
+export function plazaCandidates(mapId: MapId = 'farm'): Pt[] {
+  const map = MAPS[mapId];
   const out: Pt[] = [];
-  for (let y = 8; y <= 14; y++) for (let x = 11; x <= 19; x++) {
-    if (regionIdAt('farm', x, y) !== 'farm_start' || !walkableTile(FARM_TILES[y][x]) || forbidden(x, y)) continue;
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    if (regionIdAt(mapId, x, y) !== map.safeRegion || !walkableTile(map.tiles[y][x]) || forbidden(map, x, y)) continue;
     out.push({ x, y });
   }
   return out;
 }
 
-const SLOTS: Pt[] = (() => {
-  const c = plazaCandidates();
-  const n = c.length;
-  // 以互質的步長走訪，讓相鄰編號的物品不會擠在一起（n 與 7 互質時 24 個互不重複）
-  const step = n % 7 === 0 ? 5 : 7;
-  return Array.from({ length: n }, (_, i) => c[(i * step) % n]);
-})();
+const SLOT_CACHE = new Map<MapId, Pt[]>();
+const slotsOf = (mapId: MapId): Pt[] => {
+  let s = SLOT_CACHE.get(mapId);
+  if (!s) {
+    const c = plazaCandidates(mapId);
+    const n = c.length;
+    // 以互質的步長走訪，讓相鄰編號的物品不會擠在一起（n 與 7 互質時 24 個互不重複）
+    const step = n % 7 === 0 ? 5 : 7;
+    s = Array.from({ length: n }, (_, i) => c[(i * step) % n]);
+    SLOT_CACHE.set(mapId, s);
+  }
+  return s;
+};
 
 /** 靜止小物的固定格：同 index 永遠同一格，24 個互不重複。key 保留給未來個別調整。 */
-export function propSlot(_key: string, index: number): Pt {
-  return SLOTS[((index % SLOTS.length) + SLOTS.length) % SLOTS.length];
+export function propSlot(_key: string, index: number, mapId: MapId = 'farm'): Pt {
+  const slots = slotsOf(mapId);
+  return slots[((index % slots.length) + slots.length) % slots.length];
 }

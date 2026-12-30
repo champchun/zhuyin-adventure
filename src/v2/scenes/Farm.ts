@@ -9,14 +9,18 @@ import { hasSeen } from '../core/save';
 import type { SaveV2 } from '../core/save';
 import { critterDef, CRITTERS } from '../data/recipes';
 import type { CritterDef } from '../data/critters';
-import { FARM_TILES, MAP_H, MAP_W, NPC_POS, START, TABLE, T, tileKeyAt, walkableTile } from '../data/farmMap';
-import type { Pt } from '../data/farmMap';
+import { MAPS, MAP_H, MAP_W, T, tileKeyAt, walkableTile } from '../data/maps';
+import type { Pt } from '../data/maps';
 import type { Obstacle } from '../data/obstacles';
 import { regionBounds, regionIdAt } from '../data/regions';
-import { MAPS } from '../data/maps';
 
 // TODO(M2b-TC)：暫時轉接層——場景只載入 farm；Task C 改成多地圖。
 const REGIONS = MAPS.farm.regions;
+const FARM_TILES = MAPS.farm.tiles;
+const START = MAPS.farm.start;
+// 合成台已從地圖移除（改由工具鈕開）；暫時放在地圖外，Task C 會整段刪掉。
+const TABLE: Pt = { x: -4, y: -4 };
+const NPC_POS = { doctor: { x: 3, y: 7 }, granny: { x: 6, y: 9 }, grandpa: { x: 7, y: 9 } } as const;
 const regionIdHere = (x: number, y: number): string => regionIdAt('farm', x, y);
 import { critterTextureKey, fxTextureKey } from '../gfx/critterArt';
 import { npcTextureKey } from '../gfx/characterArt';
