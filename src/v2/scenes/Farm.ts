@@ -12,6 +12,7 @@ import type { SaveV2 } from '../core/save';
 import { HILL_PARTY_NPCS, MAPS, MAP_H, MAP_W, T, isMapId, tileKeyAt, walkableTile } from '../data/maps';
 import type { MapDef, MapId, Pt } from '../data/maps';
 import type { Obstacle } from '../data/obstacles';
+import type { PuzzleId } from '../data/puzzles';
 import { regionBounds, regionIdAt } from '../data/regions';
 import { npcTextureKey } from '../gfx/characterArt';
 import type { NpcId } from '../gfx/characterArt';
@@ -21,6 +22,7 @@ import type { Fireworks } from '../gfx/fireworks';
 import { ZoneLayer } from '../gfx/zoneLayers';
 import type { TileDraw } from '../gfx/zoneLayers';
 import { CritterLayer } from './critterLayer';
+import { PUZZLES } from '../data/puzzles';
 
 export interface FarmHooks {
   save: () => SaveV2;
@@ -36,7 +38,7 @@ export interface FarmHooks {
   onArrive?: (id: MapId) => void;
 }
 
-export type Interactable = { kind: 'obstacle'; ob: Obstacle } | { kind: 'npc'; id: NpcId };
+export type Interactable = { kind: 'obstacle'; ob: Obstacle } | { kind: 'npc'; id: NpcId } | { kind: 'puzzle'; id: PuzzleId };
 
 const STEP_MS = 140;
 const FADE_MS = 150;
@@ -52,6 +54,8 @@ export class FarmScene extends Phaser.Scene {
   private npcs = new Map<NpcId, Phaser.GameObjects.Image>();
   /** 當前圖上的 NPC 格（含還沒有圖的呼呼怪占位）；探索時視為牆。 */
   private npcPos = new Map<string, Pt>();
+  /** 石碑頭上的「？」（還沒解開時才有）。 */
+  private signQ = new Map<string, Phaser.GameObjects.Image>();
   private crit!: CritterLayer;
   private ready = false;
   private player!: Phaser.GameObjects.Image;
@@ -137,6 +141,8 @@ export class FarmScene extends Phaser.Scene {
     this.obs.clear();
     for (const n of this.npcs.values()) { this.tweens.killTweensOf(n); n.destroy(); }
     this.npcs.clear(); this.npcPos.clear();
+    for (const q of this.signQ.values()) { this.tweens.killTweensOf(q); q.destroy(); }
+    this.signQ.clear();
     this.crit.clear();
     this.fw?.stop(); this.fw = undefined;
     this.fin = { active: false, huhu: false, npcs: false, gathered: false };
@@ -198,8 +204,31 @@ export class FarmScene extends Phaser.Scene {
     }
     for (const def of active) if (!this.obs.has(def.id)) this.spawnObstacle(def);
     this.syncNpcs(animate);
+    this.syncSigns(save);
     this.crit.sync(save, animate);
     if (animate && !this.frozen) this.maybeParty(); // 疊層還開著（frozen）時不辦，等 resume()
+  }
+
+  /** 石碑：沒解開時頭上有跳動的「？」，解開後拿掉。 */
+  private syncSigns(save: SaveV2) {
+    for (const sg of this.map.signs ?? []) {
+      const def = PUZZLES[sg.id];
+      const done = def.kind === 'delete' ? hasSeen(save, def.seenFlag) : true;
+      const q = this.signQ.get(sg.id);
+      if (done && q) { this.tweens.killTweensOf(q); q.destroy(); this.signQ.delete(sg.id); }
+      else if (!done && !q) {
+        const cx = sg.x * T + 8, by = sg.y * T + 2;
+        const nq = this.add.image(cx, by, 'v2_qmark').setOrigin(0.5, 1).setDepth(sg.y * T + 17);
+        this.tweens.add({ targets: nq, y: by - 3, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+        this.signQ.set(sg.id, nq);
+      }
+    }
+  }
+
+  /** 全鎮彩色波紋（謎題通過的慶祝）：幾圈波紋＋閃光，從主角附近往外擴。 */
+  celebrate(): void {
+    const pts: [number, number][] = [[this.player.x, this.player.y - 8], [MAP_W * T * 0.25, MAP_H * T * 0.4], [MAP_W * T * 0.5, MAP_H * T * 0.5], [MAP_W * T * 0.75, MAP_H * T * 0.4]];
+    pts.forEach(([x, y], i) => this.time.delayedCall(i * 160, () => { this.ripple(x, y); this.crit.fx('sparkle', x, y, 5); }));
   }
 
   /** 呼呼怪已經是彩色的：辦過派對，或結局正在進行且它已經轉色。 */
@@ -372,11 +401,15 @@ export class FarmScene extends Phaser.Scene {
   private interactableAt(x: number, y: number): Interactable | undefined {
     const ob = obstacleAt(x, y, this.obstacleList());
     if (ob) return { kind: 'obstacle', ob };
+    const sg = (this.map.signs ?? []).find((g) => g.x === x && g.y === y);
+    if (sg) return { kind: 'puzzle', id: sg.id };
     const id = this.npcAt(x, y);
     return id && this.npcs.has(id) ? { kind: 'npc', id } : undefined;
   }
   private posOf(t: Interactable): Pt {
-    return t.kind === 'obstacle' ? { x: t.ob.x, y: t.ob.y } : this.npcPos.get(t.id)!;
+    if (t.kind === 'obstacle') return { x: t.ob.x, y: t.ob.y };
+    if (t.kind === 'puzzle') return (this.map.signs ?? []).find((g) => g.id === t.id)!;
+    return this.npcPos.get(t.id)!;
   }
   /** 站在 (cx,cy) 能不能和它說話：相鄰；呼呼怪躲在花盆後面，從正下方 3 格內隔著花盆也行。 */
   private canTalkFrom(t: Interactable, cx: number, cy: number): Dir | undefined {

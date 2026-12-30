@@ -2,6 +2,7 @@
 // 一張圖 = 288×224 px（T=16），剛好裝進 320×240 畫面。每格恰屬一個 region（矩形集合）；
 // 擋路者站在牆缺口，缺口兩側是不可走的樹／岩／水／柵欄。地形字元對應 gfx/terrainArt 的貼圖。
 import type { Region } from './regions';
+import type { PuzzleSign } from './puzzles';
 
 export const T = 16;
 export interface Pt { x: number; y: number }
@@ -39,6 +40,8 @@ export interface MapDef {
   start: Pt;
   doors: Door[];
   npcs: NpcCell[];
+  /** 石碑：點它開句子謎題（底下的地形不可走，從旁邊互動）。 */
+  signs?: PuzzleSign[];
   regions: Region[];
   /** 這張圖永遠彩色的安全區 region id */
   safeRegion: string;
@@ -100,6 +103,7 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'farm', name: '農莊小鎮', w: MAP_W, h: MAP_H, tiles: FARM_TILES, start: { x: 4, y: 7 },
     doors: [{ x: 17, y: 7, to: 'camp', arrive: { x: 1, y: 7 } }],
     npcs: [{ id: 'doctor', x: 3, y: 7 }],
+    signs: [{ id: 'tablet', x: 7, y: 6 }],
     regions: [
       { id: 'farm_start', name: '農莊入口', rects: [[0, 0, 8, 13]] },
       { id: 'farm_mid', name: '菜園與民宅', rects: [[9, 0, 13, 13]] },

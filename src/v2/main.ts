@@ -7,6 +7,8 @@ import { CAMP_ARRIVE, CAMP_ARRIVE_WHO, DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NA
 import type { Line } from './data/story';
 import type { Interactable } from './scenes/Farm';
 import { renderCraft } from './ui/craftUi';
+import { renderPuzzle } from './ui/puzzleUi';
+import { PUZZLES, PUZZLE_OF_OBSTACLE } from './data/puzzles';
 import { renderBackpack, renderRecipes, renderTalk, renderUse } from './ui/panels';
 import type { PanelCtx } from './ui/panels';
 import { drawPartner } from './ui/partner';
@@ -162,12 +164,17 @@ function startExplore() {
   /** 場景沒有東西要處理（開不起來也要解凍，避免鎖死）。 */
   const settle = (ok: boolean) => { if (!ok) { stage.farm().resume(); pad?.setVisible(padWanted); tools.hidden = false; } };
 
+  const puzzleHooks = { cheer: () => stage.farm().cheer(), celebrate: () => stage.farm().celebrate() };
   stage = mountStage(stageEl, {
     save: () => save,
     onMap: (id) => { if (save.mapId !== id) setSave(setMap(save, id)); },
     onInteract: (t: Interactable) => {
       // 場景在互動時已凍結
-      if (t.kind === 'obstacle') settle(openPanel(() => renderUse(ctx, t.ob)));
+      if (t.kind === 'puzzle') settle(openPanel(() => renderPuzzle(ctx, PUZZLES[t.id], puzzleHooks), true));
+      else if (t.kind === 'obstacle') {
+        const pz = PUZZLE_OF_OBSTACLE[t.ob.id];
+        settle(pz ? openPanel(() => renderPuzzle(ctx, PUZZLES[pz], puzzleHooks), true) : openPanel(() => renderUse(ctx, t.ob)));
+      }
       else if (t.id === 'doctor') settle(doctorTalk());
       else if (t.id === 'huhu') settle(talk(say(HUHU_NAME, [save.solved.includes('ob_pot') ? HUHU_THANKS : HUHU_IDLE])));
       else settle(talk(say(t.id === 'granny' ? '星星婆婆' : '金幣爺爺', t.id === 'granny' ? GRANNY_LINES : GRANDPA_LINES)));
