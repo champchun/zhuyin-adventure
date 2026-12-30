@@ -68,7 +68,7 @@ h1 { font-size: 20px; margin: 6px 0; }
 .v2-tools { display:flex; gap:8px; pointer-events:auto; }
 .v2-tool { width:56px; height:56px; border-radius:14px; border:3px solid rgba(255,255,255,.45); background:rgba(58,45,99,.92); color:var(--ink); font-size:28px; cursor:pointer; padding:0; }
 .v2-tool:active { transform:scale(.94); }
-.v2-btn.big { min-height:52px; min-width:52px; font-size:20px; padding:10px 18px; border-radius:14px; margin:6px 8px 6px 0; }
+.v2-btn.big { min-height:56px; min-width:56px; font-size:20px; padding:10px 18px; border-radius:14px; margin:6px 8px 6px 0; }
 .v2-btn.close { background:#7a3b4f; }
 .v2-panel h2 { margin:0; font-size:24px; }
 .v2-ph { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:4px 0 8px; }
@@ -98,7 +98,6 @@ h1 { font-size: 20px; margin: 6px 0; }
   .v2-slot { width:76px; height:76px; font-size:40px; }
   .v2-cd { width:48px; height:48px; font-size:28px; }
   .v2-itemcard { width:calc(50% - 8px); }
-  .v2-tool { width:52px; height:52px; }
   .v2-progress { font-size:15px; padding:6px 10px; }
 }
 .v2-symbols { font-size:24px; font-weight:800; opacity:.95; text-align:center; }
@@ -106,7 +105,7 @@ h1 { font-size: 20px; margin: 6px 0; }
 @media (max-width: 520px) { .v2-itemcard { width:calc(50% - 8px); } }
 
 /* ───── 合成台：Minecraft 風格視窗 ───── */
-.mc-win { background:#c6c6c6; color:#3f3f3f; padding:12px; border:4px solid; border-color:#fff #555 #555 #fff; box-shadow:0 0 0 3px #000; max-width:560px; margin:6px auto; }
+.mc-win { background:#c6c6c6; color:#3f3f3f; padding:12px; border:4px solid; border-color:#fff #555 #555 #fff; box-shadow:0 0 0 3px #000; max-width:640px; margin:6px auto; }
 .mc-win .mc-title { color:#3f3f3f; font-size:22px; }
 .mc-craft { display:flex; align-items:center; justify-content:center; gap:22px; margin:8px 0; }
 .mc-inputs { display:flex; flex-direction:column; gap:4px; } /* 直式：聲母在上、介音、韻母在下，和注音的寫法一樣 */
@@ -129,7 +128,8 @@ h1 { font-size: 20px; margin: 6px 0; }
 .mc-lab { font-size:14px; font-weight:800; margin-bottom:2px; padding-left:4px; border-left:6px solid #888; }
 .mc-lab.b { border-color:#3b7dd8; } .mc-lab.g { border-color:#3aa655; } .mc-lab.o { border-color:#e08a2e; }
 .mc-grid { display:flex; flex-wrap:wrap; gap:0; }
-.mc-sym { width:54px; height:54px; font-size:30px; }
+.mc-sym { width:56px; height:56px; flex:0 0 auto; font-size:30px; }
+.mc-in, .mc-out { flex:0 0 auto; }
 .mc-in.b, .mc-sec .mc-lab.b ~ .mc-grid .mc-sym { box-shadow: inset 0 -4px 0 #3b7dd8; }
 .mc-in.g, .mc-sec .mc-lab.g ~ .mc-grid .mc-sym { box-shadow: inset 0 -4px 0 #3aa655; }
 .mc-in.o, .mc-sec .mc-lab.o ~ .mc-grid .mc-sym { box-shadow: inset 0 -4px 0 #e08a2e; }
@@ -137,7 +137,6 @@ h1 { font-size: 20px; margin: 6px 0; }
   .mc-craft { gap:14px; }
   .mc-in { width:64px; height:64px; font-size:36px; }
   .mc-out { width:96px; height:96px; }
-  .mc-sym { width:44px; height:44px; font-size:26px; }
   .mc-arrow { font-size:30px; }
 }
 
@@ -150,3 +149,23 @@ h1 { font-size: 20px; margin: 6px 0; }
 .v2-who { font-size:15px; font-weight:800; color:#a8641a; margin-bottom:2px; }
 .v2-dialog .v2-talk { margin:8px 0; }
 .v2-dialog .v2-btn { width:100%; }
+
+/* 合成視窗：上半（標題、輸入格、成品、訊息）貼頂不捲動，符號格在下面捲 */
+.mc-top { position:sticky; top:-10px; z-index:3; background:#c6c6c6; padding-top:2px; padding-bottom:6px; border-bottom:3px solid #8b8b8b; }
+.mc-top .v2-ph { margin-top:0; }
+.mc-top .mc-craft { margin:4px 0; }
+.mc-top .v2-msg { min-height:56px; margin-top:0; font-size:18px; }
+.mc-clear { min-height:56px; min-width:56px; margin:0 8px 0 auto; padding:0 14px; }
+.mc-top .v2-ph { gap:0; }
+@media (max-height: 800px) and (min-width: 700px) { .mc-top .v2-msg { min-height:48px; } }
+
+/* ───── 觸控 D-Pad 與互動鈕（粗略指標或 ?pad=1 才會被建立） ───── */
+.v2-pad { position:fixed; inset:0; z-index:6; pointer-events:none; }
+.v2-pad[hidden] { display:none; }
+.v2-dpad { position:absolute; left:max(18px, env(safe-area-inset-left)); bottom:max(18px, env(safe-area-inset-bottom)); width:180px; height:180px; border-radius:50%; background:rgba(20,12,40,.38); border:3px solid rgba(255,255,255,.35); pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.v2-arrow { position:absolute; width:60px; height:60px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:26px; color:rgba(255,246,220,.85); background:rgba(255,255,255,.16); pointer-events:none; }
+.v2-arrow.on { background:rgba(255,207,92,.7); color:#2b1b00; }
+.v2-arrow.up { left:60px; top:8px; } .v2-arrow.down { left:60px; bottom:8px; }
+.v2-arrow.left { left:8px; top:60px; } .v2-arrow.right { right:8px; top:60px; }
+.v2-actbtn { position:absolute; right:max(24px, env(safe-area-inset-right)); bottom:max(32px, calc(env(safe-area-inset-bottom) + 14px)); width:104px; height:104px; border-radius:50%; border:3px solid rgba(255,255,255,.55); background:rgba(232,116,48,.62); color:#fff; font-size:24px; font-weight:800; font-family:inherit; pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; padding:0; }
+.v2-actbtn:active { background:rgba(255,207,92,.85); color:#2b1b00; transform:scale(.95); }

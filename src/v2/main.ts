@@ -11,6 +11,8 @@ import { renderBackpack, renderRecipes, renderTalk, renderUse } from './ui/panel
 import type { PanelCtx } from './ui/panels';
 import { drawPartner } from './ui/partner';
 import { mountStage } from './ui/stage';
+import { mountTouchPad, shouldShowTouchPad } from './ui/touchPad';
+import type { TouchPad } from './ui/touchPad';
 import type { Stage } from './ui/stage';
 
 const app = document.getElementById('app')!;
@@ -78,6 +80,8 @@ function startExplore() {
 
   let stage!: Stage;
   let open = false;
+  let pad: TouchPad | undefined;
+  const padWanted = shouldShowTouchPad();
   const setSave = (s: SaveV2) => { save = s; saveV2(save, store); updateHud(); };
   /** 這個疊層關掉時要做的事（派對對話：不管播完或按 ✕／Esc，都記下 partySeen）。 */
   let onCloseOnce: (() => void) | undefined;
@@ -90,6 +94,7 @@ function startExplore() {
     overlay.replaceChildren();
     updateHud();
     stage.farm().resume(); // 一定要呼叫：場景被凍結，沒 resume 地圖就鎖死
+    pad?.setVisible(padWanted); // 與 resume 成對：疊層關了就把 D-Pad 還回來
   };
   const ctx: PanelCtx = { save: () => save, setSave, close, game: () => stage.game, refresh: () => stage.farm().refresh(true) };
   /** 同時只開一個疊層；開了就凍結場景。 */
@@ -97,6 +102,7 @@ function startExplore() {
     if (open) return false;
     open = true;
     stage.farm().freeze();
+    pad?.setVisible(false); // 與 freeze 成對
     overlay.classList.toggle('dock', dock);
     const inner = el('div', 'v2-overlay-in');
     inner.append(build());
@@ -132,7 +138,7 @@ function startExplore() {
     return talk(say(DOCTOR_NAME, [doctorHint(save.solved), ...(OBSTACLES.every((o) => save.solved.includes(o.id)) ? [DOCTOR_FREE_TALK] : [])]));
   };
   /** 場景沒有東西要處理（開不起來也要解凍，避免鎖死）。 */
-  const settle = (ok: boolean) => { if (!ok) stage.farm().resume(); };
+  const settle = (ok: boolean) => { if (!ok) { stage.farm().resume(); pad?.setVisible(padWanted); } };
 
   stage = mountStage(stageEl, {
     save: () => save,
@@ -151,8 +157,9 @@ function startExplore() {
       if (!talk(PARTY_LINES)) { onCloseOnce = undefined; setSave(markSeen(save, 'partySeen')); stage.farm().resume(); }
     },
   });
+  if (padWanted) pad = mountTouchPad(app, { setDir: (d) => stage.farm().setHeldDir(d), action: () => stage.farm().pressAction() });
   (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; stage.farm().refresh(false); updateHud(); } };
-  dispose = () => { window.removeEventListener('keydown', onKey); stage.dispose(); };
+  dispose = () => { window.removeEventListener('keydown', onKey); pad?.dispose(); stage.dispose(); };
 }
 
 if (!save.partner) showPartner();

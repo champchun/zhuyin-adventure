@@ -46,7 +46,10 @@ export function renderCraft(ctx: PanelCtx, cheer: () => void): HTMLElement {
     inv.append(sec);
   }
 
-  win.append(h, craftRow, msg, clearBtn, el('div', 'mc-lab2', '符號'), inv);
+  const top = el('div', 'mc-top');
+  h.insertBefore(clearBtn, h.lastElementChild); // 清除鈕放標題列，省下上半部高度
+  top.append(h, craftRow, msg);
+  win.append(top, el('div', 'mc-lab2', '符號'), inv);
   root.append(win);
 
   function draw() {

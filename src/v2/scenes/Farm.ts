@@ -78,6 +78,9 @@ export class FarmScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
   private act: Phaser.Input.Keyboard.Key[] = [];
+  /** 觸控 D-Pad 按住的方向（鍵盤優先）與互動鈕的待處理按下。 */
+  private heldDir: Dir | null = null;
+  private actionQueued = false;
 
   constructor() { super('Farm'); }
 
@@ -86,6 +89,7 @@ export class FarmScene extends Phaser.Scene {
     this.layers = new Map(); this.obs.clear(); this.npcs.clear(); this.critters.clear(); this.ready = false; this.partyOn = false;
     this.tx = START.x; this.ty = START.y; this.dir = 'right';
     this.moving = false; this.frozen = false; this.queue = []; this.pending = undefined; this.stepN = 0; this.walking = false;
+    this.heldDir = null; this.actionQueued = false;
 
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
@@ -386,7 +390,14 @@ export class FarmScene extends Phaser.Scene {
     this.frozen = true;
     this.queue = [];
     this.pending = undefined;
+    this.heldDir = null; this.actionQueued = false;
   }
+
+  /** 觸控 D-Pad：持續方向（null＝放開）。與鍵盤並存，鍵盤優先；凍結時忽略。 */
+  setHeldDir(dir: Dir | null): void { this.heldDir = this.frozen ? null : dir; }
+
+  /** 觸控互動鈕：等同按 Space（面對東西就互動；正在走的話走完這步再處理）。 */
+  pressAction(): void { if (!this.frozen) this.actionQueued = true; }
 
   /** 介面關掉後：解除凍結，再把顏色／擋路者同步。 */
   resume(): void {
@@ -540,7 +551,9 @@ export class FarmScene extends Phaser.Scene {
       this.partnerShadow.setPosition(this.partner.x, this.partner.y - 2);
     }
     if (this.moving || this.frozen) return;
-    if (this.act.some((k) => Phaser.Input.Keyboard.JustDown(k))) {
+    const pressed = this.act.some((k) => Phaser.Input.Keyboard.JustDown(k)) || this.actionQueued;
+    this.actionQueued = false;
+    if (pressed) {
       const [fx, fy] = DIR_VEC[this.dir];
       const t = this.interactableAt(this.tx + fx, this.ty + fy);
       if (t) { this.interact(t); return; }
@@ -553,6 +566,7 @@ export class FarmScene extends Phaser.Scene {
     else if (this.cursors.right.isDown || this.wasd.D.isDown) d = 'right';
     else if (this.cursors.up.isDown || this.wasd.W.isDown) d = 'up';
     else if (this.cursors.down.isDown || this.wasd.S.isDown) d = 'down';
+    else if (this.heldDir) d = this.heldDir;
     if (!d) return;
     const [dx, dy] = DIR_VEC[d];
     this.dir = d;
