@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PARTNER_ART, PLAYER_FRAMES, PLAYER_PAL, fitRows } from '../../src/v2/gfx/characterArt';
+import { NPC_ART, PARTNER_ART, QMARK_ART, TABLE_ART, npcTextureKey, PLAYER_FRAMES, PLAYER_PAL, fitRows } from '../../src/v2/gfx/characterArt';
 import { parsePixels } from '../../src/v2/gfx/pixelArt';
 
 describe('角色像素圖', () => {
@@ -22,5 +22,27 @@ describe('角色像素圖', () => {
   it('不用純黑', () => {
     const all = [PLAYER_PAL, ...Object.values(PARTNER_ART).map((a) => a.pal)];
     for (const p of all) for (const c of Object.values(p)) expect(c.toLowerCase()).not.toBe('#000000');
+  });
+  it('NPC 三位：key 規則、16×24、至少 3 色、字元在調色盤內', () => {
+    expect(npcTextureKey('doctor')).toBe('v2_npc_doctor');
+    expect(npcTextureKey('granny')).toBe('v2_npc_granny');
+    expect(npcTextureKey('grandpa')).toBe('v2_npc_grandpa');
+    expect(Object.keys(NPC_ART).sort()).toEqual(['doctor', 'grandpa', 'granny']);
+    for (const [id, a] of Object.entries(NPC_ART)) {
+      expect(a.rows.length, id).toBe(24);
+      expect(parsePixels(a.rows, a.pal)[0].length, id).toBe(16);
+      expect(new Set(a.rows.join('').split('').filter((c) => c !== '.')).size, id).toBeGreaterThanOrEqual(3);
+      for (const c of Object.values(a.pal)) expect(c.toLowerCase()).not.toBe('#000000');
+    }
+  });
+  it('合成台 16 寬、問號氣泡 ≤10×10，且各自不用純黑、至少 3 色', () => {
+    for (const [name, a, maxW, maxH] of [['table', TABLE_ART, 16, 20], ['qmark', QMARK_ART, 10, 10]] as const) {
+      expect(a.rows.length, name).toBeLessThanOrEqual(maxH);
+      const px = parsePixels(a.rows, a.pal);
+      expect(px[0].length, name).toBeLessThanOrEqual(maxW);
+      expect(new Set(a.rows.join('').split('').filter((c) => c !== '.')).size, name).toBeGreaterThanOrEqual(3);
+      for (const c of Object.values(a.pal)) expect(c.toLowerCase()).not.toBe('#000000');
+    }
+    expect(TABLE_ART.rows[0].length).toBe(16);
   });
 });
