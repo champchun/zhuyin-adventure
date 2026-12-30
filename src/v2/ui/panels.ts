@@ -8,6 +8,7 @@ import type { Obstacle } from '../data/obstacles';
 import { SYLLABLES } from '../data/syllables';
 import { drawItemCanvas } from '../gfx/itemArt';
 import { obTextureKey } from '../gfx/obstacleArt';
+import type { Line } from '../data/story';
 
 export interface PanelCtx {
   save: () => SaveV2;
@@ -34,10 +35,9 @@ export function itemIcon(id: string, px = 4): HTMLCanvasElement {
   drawItemCanvas(c, id, px);
   return c;
 }
-/** 擋路者的 DOM 圖示：從 Phaser 貼圖複製（整數放大、不模糊）。 */
-export function obstacleIcon(game: Phaser.Game, ob: Obstacle, scale = 4): HTMLCanvasElement {
+/** Phaser 貼圖複製成 DOM 圖示（整數放大、不模糊）。沒有這張貼圖就是空畫布。 */
+export function textureIcon(game: Phaser.Game, key: string, scale = 4): HTMLCanvasElement {
   const c = el('canvas', 'v2-icon');
-  const key = obTextureKey(ob.kind);
   const src = game.textures.exists(key) ? (game.textures.get(key).getSourceImage() as CanvasImageSource & { width: number; height: number }) : null;
   if (src) {
     c.width = src.width * scale; c.height = src.height * scale;
@@ -48,6 +48,8 @@ export function obstacleIcon(game: Phaser.Game, ob: Obstacle, scale = 4): HTMLCa
   }
   return c;
 }
+/** 擋路者的 DOM 圖示。 */
+export const obstacleIcon = (game: Phaser.Game, ob: Obstacle, scale = 4): HTMLCanvasElement => textureIcon(game, obTextureKey(ob.kind), scale);
 const wordOf = (id: string) => SYLLABLES[id]?.word ?? id;
 const header = (title: string, ctx: PanelCtx) => {
   const h = el('div', 'v2-ph');
@@ -126,5 +128,27 @@ export function renderUse(ctx: PanelCtx, ob: Obstacle): HTMLElement {
     show(ob.done, 'done', learned.length ? `✨ 你學會了新配方：${learned.map((x) => wordOf(x.syllable)).join('、')}` : '');
   };
   show(ob.intro, 'talk');
+  return root;
+}
+
+/** 對話：一句一句播，最後一句按「好！」。`portrait(who)` 回傳貼圖 key（沒有就不放頭像）；播完呼叫 onEnd，再 close。 */
+export function renderTalk(ctx: PanelCtx, lines: Line[], portrait: (who: string) => string | null = () => null, onEnd?: () => void): HTMLElement {
+  const root = el('div', 'v2-panel v2-dialog');
+  let i = 0;
+  const finish = () => { onEnd?.(); ctx.close(); };
+  const show = () => {
+    root.replaceChildren();
+    const ln = lines[i];
+    if (!ln) { finish(); return; } // 沒有台詞也要收尾，避免鎖死
+    const row = el('div', 'v2-talk');
+    const pk = portrait(ln.who);
+    if (pk) row.append(textureIcon(ctx.game(), pk, 4));
+    const bubble = el('div', 'v2-bubble');
+    bubble.append(el('div', 'v2-who', ln.who), el('div', '', ln.text));
+    row.append(bubble);
+    const last = i >= lines.length - 1;
+    root.append(row, button(last ? '好！' : '下一句 ▶', () => { if (last) finish(); else { i++; show(); } }, 'v2-btn big primary'));
+  };
+  show();
   return root;
 }

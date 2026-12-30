@@ -9,6 +9,8 @@ export interface Pt { x: number; y: number }
 export const START: Pt = { x: 15, y: 11 };
 /** 合成台（物件格，不可走；從 (15,10) 面向上互動）。 */
 export const TABLE: Pt = { x: 15, y: 9 };
+/** NPC 站的格子（不可走）：博士一直在合成台旁；星星婆婆、金幣爺爺派對後才出現在廣場。 */
+export const NPC_POS = { doctor: { x: 14, y: 9 }, granny: { x: 13, y: 13 }, grandpa: { x: 17, y: 13 } } as const;
 
 export const TILE_KEY: Record<string, string> = {
   '.': 'v2_grass_0', ',': 'v2_flower', '#': 'v2_tree', '=': 'v2_path', d: 'v2_dirt', w: 'v2_water', R: 'v2_roof', H: 'v2_wall', D: 'v2_door',

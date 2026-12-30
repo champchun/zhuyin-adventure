@@ -1,11 +1,13 @@
 import './style.css';
 import { SPECIES } from '../data/monsters';
-import { defaultStorage, loadV2, PARTNERS, peekV1Partner, saveV2 } from './core/save';
+import { defaultStorage, hasSeen, loadV2, markSeen, PARTNERS, peekV1Partner, saveV2 } from './core/save';
 import type { PartnerId, SaveV2 } from './core/save';
 import { OBSTACLES } from './data/obstacles';
-import type { Obstacle } from './data/obstacles';
+import { DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NAME, GRANDPA_LINES, GRANNY_LINES, doctorHint } from './data/story';
+import type { Line } from './data/story';
+import type { Interactable } from './scenes/Farm';
 import { renderCraft } from './ui/craftUi';
-import { renderBackpack, renderRecipes, renderUse } from './ui/panels';
+import { renderBackpack, renderRecipes, renderTalk, renderUse } from './ui/panels';
 import type { PanelCtx } from './ui/panels';
 import { drawPartner } from './ui/partner';
 import { mountStage } from './ui/stage';
@@ -81,16 +83,18 @@ function startExplore() {
     if (!open) return;
     open = false;
     overlay.hidden = true;
+    overlay.classList.remove('dock');
     overlay.replaceChildren();
     updateHud();
     stage.farm().resume(); // 一定要呼叫：場景被凍結，沒 resume 地圖就鎖死
   };
   const ctx: PanelCtx = { save: () => save, setSave, close, game: () => stage.game, refresh: () => stage.farm().refresh(true) };
   /** 同時只開一個疊層；開了就凍結場景。 */
-  const openPanel = (build: () => HTMLElement): boolean => {
+  const openPanel = (build: () => HTMLElement, dock = false): boolean => {
     if (open) return false;
     open = true;
     stage.farm().freeze();
+    overlay.classList.toggle('dock', dock);
     const inner = el('div', 'v2-overlay-in');
     inner.append(build());
     overlay.replaceChildren(inner);
@@ -110,10 +114,35 @@ function startExplore() {
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
   window.addEventListener('keydown', onKey);
 
-  stage = mountStage(stageEl, { save: () => save, onInteract: (ob: Obstacle) => {
-    // 場景在互動時已凍結；開不起來（理論上不會）也要解凍，避免鎖死
-    if (!openPanel(() => renderUse(ctx, ob))) stage.farm().resume();
-  } });
+  const portraitOf = (who: string): string | null => {
+    if (who === DOCTOR_NAME) return 'v2_npc_doctor';
+    if (who === '星星婆婆') return 'v2_npc_granny';
+    if (who === '金幣爺爺') return 'v2_npc_grandpa';
+    if (who === '夥伴' && save.partner) return `v2_partner_${save.partner}`;
+    return null;
+  };
+  const talk = (lines: Line[], onEnd?: () => void): boolean => openPanel(() => renderTalk(ctx, lines, portraitOf, onEnd), true);
+  const say = (who: string, texts: string[]): Line[] => texts.map((text) => ({ who, text }));
+  /** 博士：第一次講開場，之後依進度給提示。 */
+  const doctorTalk = () => {
+    if (!hasSeen(save, 'introSeen')) { setSave(markSeen(save, 'introSeen')); return talk(say(DOCTOR_NAME, DOCTOR_INTRO)); }
+    return talk(say(DOCTOR_NAME, [doctorHint(save.solved), ...(OBSTACLES.every((o) => save.solved.includes(o.id)) ? [DOCTOR_FREE_TALK] : [])]));
+  };
+  /** 場景沒有東西要處理（開不起來也要解凍，避免鎖死）。 */
+  const settle = (ok: boolean) => { if (!ok) stage.farm().resume(); };
+
+  stage = mountStage(stageEl, {
+    save: () => save,
+    onInteract: (t: Interactable) => {
+      // 場景在互動時已凍結
+      if (t.kind === 'obstacle') settle(openPanel(() => renderUse(ctx, t.ob)));
+      else if (t.kind === 'table') settle(openPanel(() => renderCraft(ctx, () => stage.farm().cheer())));
+      else if (t.id === 'doctor') settle(doctorTalk());
+      else settle(talk(say(t.id === 'granny' ? '星星婆婆' : '金幣爺爺', t.id === 'granny' ? GRANNY_LINES : GRANDPA_LINES)));
+    },
+    // 進場自動播一次博士的開場對話
+    onReady: () => { setTimeout(() => { if (!hasSeen(save, 'introSeen')) settle(doctorTalk()); }, 0); },
+  });
   (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; stage.farm().refresh(false); updateHud(); } };
   dispose = () => { window.removeEventListener('keydown', onKey); stage.dispose(); };
 }

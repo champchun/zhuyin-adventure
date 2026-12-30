@@ -1,32 +1,39 @@
 // 農莊鎮探索場景。規則（尋路、擋路者、變彩色）都在純邏輯裡；這裡只負責畫面、輸入與補間動畫。
 import Phaser from 'phaser';
 import { VIEW_H, VIEW_W, view } from '../../core/view';
-import { DIR_VEC, adjacentObstacle, findPath, obstacleAt } from '../core/explore';
+import { DIR_VEC, findPath, obstacleAt } from '../core/explore';
 import type { Dir } from '../core/explore';
 import { activeObstacles, zoneColored } from '../core/obstacle';
 import type { SaveV2 } from '../core/save';
-import { FARM_TILES, MAP_H, MAP_W, START, TABLE, T, tileKeyAt, walkableTile } from '../data/farmMap';
+import { FARM_TILES, MAP_H, MAP_W, NPC_POS, START, TABLE, T, tileKeyAt, walkableTile } from '../data/farmMap';
 import type { Pt } from '../data/farmMap';
 import type { Obstacle } from '../data/obstacles';
 import { REGIONS, regionBounds, regionIdAt } from '../data/regions';
+import { npcTextureKey } from '../gfx/characterArt';
+import type { NpcId } from '../gfx/characterArt';
 import { obTextureKey } from '../gfx/obstacleArt';
 import { ZoneLayer } from '../gfx/zoneLayers';
 import type { TileDraw } from '../gfx/zoneLayers';
 
 export interface FarmHooks {
   save: () => SaveV2;
-  /** 主角和擋路者互動：場景已經凍結輸入，外面開介面，結束後呼叫 resume()。 */
-  onInteract: (ob: Obstacle) => void;
+  /** 主角和擋路者／合成台／NPC 互動：場景已經凍結輸入，外面開介面，結束後呼叫 resume()。 */
+  onInteract: (t: Interactable) => void;
+  /** 場景建好之後呼叫一次（開場對話用）。 */
+  onReady?: () => void;
 }
+
+export type Interactable = { kind: 'obstacle'; ob: Obstacle } | { kind: 'table' } | { kind: 'npc'; id: NpcId };
 
 const STEP_MS = 140;
 
-interface ObObj { def: Obstacle; spr: Phaser.GameObjects.Image; sh?: Phaser.GameObjects.Image }
+interface ObObj { def: Obstacle; spr: Phaser.GameObjects.Image; sh?: Phaser.GameObjects.Image; q: Phaser.GameObjects.Image }
 
 export class FarmScene extends Phaser.Scene {
   private hooks!: FarmHooks;
   private layers = new Map<string, ZoneLayer>();
   private obs = new Map<string, ObObj>();
+  private npcs = new Map<NpcId, Phaser.GameObjects.Image>();
   private player!: Phaser.GameObjects.Image;
   private pShadow!: Phaser.GameObjects.Image;
   private partner?: Phaser.GameObjects.Image;
@@ -43,8 +50,8 @@ export class FarmScene extends Phaser.Scene {
   private moving = false;
   private frozen = false;
   private queue: Pt[] = [];
-  /** 點擊擋路者：走到旁邊後自動互動。 */
-  private pending?: string;
+  /** 點擊擋路者／合成台／NPC：走到旁邊後自動互動。 */
+  private pending?: Interactable;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
   private act: Phaser.Input.Keyboard.Key[] = [];
@@ -53,7 +60,7 @@ export class FarmScene extends Phaser.Scene {
 
   create() {
     this.hooks = this.registry.get('hooks') as FarmHooks;
-    this.layers = new Map(); this.obs.clear();
+    this.layers = new Map(); this.obs.clear(); this.npcs.clear();
     this.tx = START.x; this.ty = START.y; this.dir = 'right';
     this.moving = false; this.frozen = false; this.queue = []; this.pending = undefined; this.stepN = 0; this.walking = false;
 
@@ -91,6 +98,7 @@ export class FarmScene extends Phaser.Scene {
     this.applyView();
     this.cameras.main.centerOn(this.player.x, this.player.y);
     this.refresh(false);
+    this.hooks.onReady?.();
   }
 
   private applyView() {
@@ -112,24 +120,53 @@ export class FarmScene extends Phaser.Scene {
       this.vanishObstacle(o, animate);
     }
     for (const def of active) if (!this.obs.has(def.id)) this.spawnObstacle(def, save);
+    this.syncNpcs();
+  }
+
+  /** NPC：博士一直站在合成台旁（先做博士；婆婆、爺爺在派對時加入）。 */
+  private syncNpcs() {
+    if (!this.npcs.has('doctor')) this.spawnNpc('doctor');
+  }
+
+  private spawnNpc(id: NpcId) {
+    const p = NPC_POS[id];
+    const by = p.y * T + 16;
+    const spr = this.add.image(p.x * T + 8, by, npcTextureKey(id)).setOrigin(0.5, 1).setDepth(by);
+    this.npcs.set(id, spr);
   }
 
   private spawnObstacle(def: Obstacle, save: SaveV2) {
-    // 缺口格屬於靠廣場那一側的 region；那一側有顏色才上色（否則灰色）
+    void save;
+    // 還沒通過的擋路者一律灰色，頭上有一個上下跳動的「？」；通過時才換回彩色圖
     const key = obTextureKey(def.kind);
-    const colored = zoneColored(save, regionIdAt(def.x, def.y));
     const cx = def.x * T + 8, by = def.y * T + 16;
     const sh = def.kind === 'rps' ? this.add.image(cx, by - 2, 'shadow').setDepth(1) : undefined;
-    const spr = this.add.image(cx, by, colored ? key : `${key}_g`).setOrigin(0.5, 1).setDepth(by);
-    this.obs.set(def.id, { def, spr, sh });
+    const spr = this.add.image(cx, by, `${key}_g`).setOrigin(0.5, 1).setDepth(by);
+    const qy = by - spr.height - 1;
+    const q = this.add.image(cx, qy, 'v2_qmark').setOrigin(0.5, 1).setDepth(by + 1);
+    this.tweens.add({ targets: q, y: qy - 3, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    this.obs.set(def.id, { def, spr, sh, q });
   }
 
-  /** 通過了：換成彩色圖，輕輕往上飄、淡出，再消失。 */
+  /** 通過了：彩色波紋＋換成彩色圖，輕輕往上飄、淡出，再消失。 */
   private vanishObstacle(o: ObObj, animate: boolean) {
     o.sh?.destroy();
-    if (!animate) { o.spr.destroy(); return; }
+    this.tweens.killTweensOf(o.q);
+    if (!animate) { o.q.destroy(); o.spr.destroy(); return; }
     o.spr.setTexture(obTextureKey(o.def.kind));
+    this.tweens.add({ targets: o.q, alpha: 0, y: o.q.y - 8, duration: 500, onComplete: () => o.q.destroy() });
     this.tweens.add({ targets: o.spr, alpha: 0, y: o.spr.y - 6, duration: 700, onComplete: () => o.spr.destroy() });
+    this.ripple(o.def.x * T + 8, o.def.y * T + 8);
+  }
+
+  /** 彩色波紋：兩圈由小變大、淡出的圓環。 */
+  private ripple(x: number, y: number) {
+    [0xffd84a, 0x7be0ff].forEach((color, i) => {
+      const g = this.add.graphics({ x, y }).setDepth(9000);
+      g.lineStyle(2, color, 1).strokeCircle(0, 0, 8);
+      g.setScale(0.3);
+      this.tweens.add({ targets: g, scale: 4 + i * 1.5, alpha: 0, duration: 800, delay: i * 140, ease: 'Sine.out', onComplete: () => g.destroy() });
+    });
   }
 
   /** 開介面（合成台、背包…）時：停止走路、忽略點擊，直到 resume()。 */
@@ -177,13 +214,28 @@ export class FarmScene extends Phaser.Scene {
       tx: this.tx, ty: this.ty, dir: this.dir, frozen: this.frozen,
       layerAlpha: Object.fromEntries([...this.layers].map(([id, l]) => [id, l.colorAlpha])),
       obstacles: [...this.obs.keys()],
+      npcs: [...this.npcs.keys()],
     };
   }
 
   // ───────── 通行 ─────────
   private obstacleList(): Obstacle[] { return [...this.obs.values()].map((o) => o.def); }
   private walkable(x: number, y: number): boolean {
-    return walkableTile(FARM_TILES[y]?.[x]) && !obstacleAt(x, y, this.obstacleList());
+    return walkableTile(FARM_TILES[y]?.[x]) && !obstacleAt(x, y, this.obstacleList()) && !this.npcAt(x, y);
+  }
+  private npcAt(x: number, y: number): NpcId | undefined {
+    return ([...this.npcs.keys()]).find((id) => NPC_POS[id].x === x && NPC_POS[id].y === y);
+  }
+  /** 某格上可互動的東西：擋路者、合成台、NPC。 */
+  private interactableAt(x: number, y: number): Interactable | undefined {
+    const ob = obstacleAt(x, y, this.obstacleList());
+    if (ob) return { kind: 'obstacle', ob };
+    if (x === TABLE.x && y === TABLE.y) return { kind: 'table' };
+    const id = this.npcAt(x, y);
+    return id ? { kind: 'npc', id } : undefined;
+  }
+  private posOf(t: Interactable): Pt {
+    return t.kind === 'obstacle' ? { x: t.ob.x, y: t.ob.y } : t.kind === 'table' ? TABLE : NPC_POS[t.id];
   }
 
   private async run() {
@@ -209,26 +261,25 @@ export class FarmScene extends Phaser.Scene {
     this.finishPending();
   }
 
-  /** 點擊擋路者走到旁邊之後：轉向它並互動。 */
+  /** 點擊目標走到旁邊之後：轉向它並互動。 */
   private finishPending() {
-    const id = this.pending;
-    if (!id || this.frozen || this.queue.length) return;
+    const t = this.pending;
+    if (!t || this.frozen || this.queue.length) return;
     this.pending = undefined;
-    const o = this.obs.get(id);
-    if (!o) return;
-    const d = (Object.keys(DIR_VEC) as Dir[]).find((k) => this.tx + DIR_VEC[k][0] === o.def.x && this.ty + DIR_VEC[k][1] === o.def.y);
+    const p = this.posOf(t);
+    const d = (Object.keys(DIR_VEC) as Dir[]).find((k) => this.tx + DIR_VEC[k][0] === p.x && this.ty + DIR_VEC[k][1] === p.y);
     if (!d) return;
     this.dir = d;
     this.walking = false;
     this.syncPlayerTexture();
-    this.interact(o.def);
+    this.interact(t);
   }
 
-  private interact(ob: Obstacle) {
+  private interact(t: Interactable) {
     this.frozen = true;
     this.queue = [];
     this.pending = undefined;
-    this.hooks.onInteract(ob);
+    this.hooks.onInteract(t);
   }
 
   // ───────── 輸入 ─────────
@@ -237,16 +288,16 @@ export class FarmScene extends Phaser.Scene {
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
     const x = Math.floor(w.x / T), y = Math.floor(w.y / T);
     if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
-    const ob = obstacleAt(x, y, this.obstacleList());
-    if (!ob && !this.walkable(x, y)) return;
+    const target = this.interactableAt(x, y);
+    if (!target && !this.walkable(x, y)) return;
     this.pending = undefined;
-    const path = findPath({ x: this.tx, y: this.ty }, ob ? (cx, cy) => Math.abs(cx - x) + Math.abs(cy - y) === 1 : (cx, cy) => cx === x && cy === y, (cx, cy) => this.walkable(cx, cy));
+    const path = findPath({ x: this.tx, y: this.ty }, target ? (cx, cy) => Math.abs(cx - x) + Math.abs(cy - y) === 1 : (cx, cy) => cx === x && cy === y, (cx, cy) => this.walkable(cx, cy));
     if (!path) return;
     this.marker.setPosition(x * T + 8, y * T + 8).setVisible(true).setAlpha(1);
     this.tweens.killTweensOf(this.marker);
     this.tweens.add({ targets: this.marker, alpha: 0, duration: 600, onComplete: () => this.marker.setVisible(false) });
     this.queue = path;
-    if (ob) this.pending = ob.id;
+    if (target) this.pending = target;
     if (this.moving) return; // 正在走：run() 迴圈接著走新路線，走完再互動
     if (path.length) void this.run(); else this.finishPending();
   }
@@ -272,8 +323,9 @@ export class FarmScene extends Phaser.Scene {
     }
     if (this.moving || this.frozen) return;
     if (this.act.some((k) => Phaser.Input.Keyboard.JustDown(k))) {
-      const ob = adjacentObstacle({ x: this.tx, y: this.ty }, this.dir, this.obstacleList());
-      if (ob) { this.interact(ob); return; }
+      const [fx, fy] = DIR_VEC[this.dir];
+      const t = this.interactableAt(this.tx + fx, this.ty + fy);
+      if (t) { this.interact(t); return; }
     }
     if (this.walking && this.time.now - this.lastStepEnd > 90) { this.walking = false; this.syncPlayerTexture(); }
     let d: Dir | undefined;

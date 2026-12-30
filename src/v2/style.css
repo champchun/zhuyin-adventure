@@ -143,3 +143,10 @@ h1 { font-size: 20px; margin: 6px 0; }
 
 .mc-out .v2-icon { max-width:60%; height:auto; }
 .mc-out { gap:2px; }
+
+/* 對話：貼在畫面下方，讓場景（派對、小動物）看得見 */
+.v2-overlay.dock { background:transparent; pointer-events:none; display:flex; align-items:flex-end; padding:0 8px 8px; overflow:hidden; }
+.v2-overlay.dock .v2-overlay-in { pointer-events:auto; width:100%; max-width:760px; background:var(--bg); border:3px solid rgba(255,255,255,.35); border-radius:18px; padding:6px 14px 12px; }
+.v2-who { font-size:15px; font-weight:800; color:#a8641a; margin-bottom:2px; }
+.v2-dialog .v2-talk { margin:8px 0; }
+.v2-dialog .v2-btn { width:100%; }
