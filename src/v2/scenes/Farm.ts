@@ -2,20 +2,22 @@
 // 這裡只負責畫面、輸入與補間動畫。一次只存在一張地圖的物件；小動物與派對編排在 critterLayer。
 import Phaser from 'phaser';
 import { VIEW_H, VIEW_W, view } from '../../core/view';
-import { needsParty } from '../core/critters';
+import { needsParty, partyCritters } from '../core/critters';
 import { DIR_VEC, findPath, obstacleAt } from '../core/explore';
 import type { Dir } from '../core/explore';
 import { arriveFor, nextMapFor } from '../core/mapSwitch';
 import { activeObstacles, zoneColored } from '../core/obstacle';
 import { hasSeen } from '../core/save';
 import type { SaveV2 } from '../core/save';
-import { MAPS, MAP_H, MAP_W, T, isMapId, tileKeyAt, walkableTile } from '../data/maps';
+import { HILL_PARTY_NPCS, MAPS, MAP_H, MAP_W, T, isMapId, tileKeyAt, walkableTile } from '../data/maps';
 import type { MapDef, MapId, Pt } from '../data/maps';
 import type { Obstacle } from '../data/obstacles';
 import { regionBounds, regionIdAt } from '../data/regions';
 import { npcTextureKey } from '../gfx/characterArt';
 import type { NpcId } from '../gfx/characterArt';
 import { obTextureKey } from '../gfx/obstacleArt';
+import { launchFireworks } from '../gfx/fireworks';
+import type { Fireworks } from '../gfx/fireworks';
 import { ZoneLayer } from '../gfx/zoneLayers';
 import type { TileDraw } from '../gfx/zoneLayers';
 import { CritterLayer } from './critterLayer';
@@ -26,10 +28,12 @@ export interface FarmHooks {
   onInteract: (t: Interactable) => void;
   /** 場景建好之後呼叫一次（開場對話用）。 */
   onReady?: () => void;
-  /** 七位都通過、還沒辦過派對：場景已經凍結並讓小動物集合，外面播對話，結束後呼叫 resume()。 */
+  /** 結局開始（七位都通過、還沒辦過）：場景已凍結；外面播對話（HUHU_APOLOGY＋PARTY_LINES），播到派對段時呼叫 finaleStage(1)，關閉時呼叫 finishFinale() 再 resume()。 */
   onParty?: () => void;
   /** 換了地圖：外面把 mapId 存進存檔。 */
   onMap?: (id: MapId) => void;
+  /** 換圖（淡入）完成、輸入解凍之後：外面可以播轉場台詞。 */
+  onArrive?: (id: MapId) => void;
 }
 
 export type Interactable = { kind: 'obstacle'; ob: Obstacle } | { kind: 'npc'; id: NpcId };
@@ -77,6 +81,9 @@ export class FarmScene extends Phaser.Scene {
   /** 觸控 D-Pad 按住的方向（鍵盤優先）與互動鈕的待處理按下。 */
   private heldDir: Dir | null = null;
   private actionQueued = false;
+  /** 結局編排狀態：huhu 已轉彩色、NPC 已登場、小動物已集合；fw＝進行中的煙火。 */
+  private fin = { active: false, huhu: false, npcs: false, gathered: false };
+  private fw?: Fireworks;
 
   constructor() { super('Farm'); }
 
@@ -131,6 +138,8 @@ export class FarmScene extends Phaser.Scene {
     for (const n of this.npcs.values()) { this.tweens.killTweensOf(n); n.destroy(); }
     this.npcs.clear(); this.npcPos.clear();
     this.crit.clear();
+    this.fw?.stop(); this.fw = undefined;
+    this.fin = { active: false, huhu: false, npcs: false, gathered: false };
   }
 
   /** 載入某張圖並把主角放到 arrive；不淡入淡出、不觸發門（換圖動畫見 switchTo）。 */
@@ -169,7 +178,7 @@ export class FarmScene extends Phaser.Scene {
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.buildMap(to, arrive);
       cam.fadeIn(FADE_MS, 0, 0, 0);
-      cam.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE, () => { this.switching = false; });
+      cam.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE, () => { this.switching = false; this.hooks.onArrive?.(to); });
     });
   }
 
@@ -193,40 +202,73 @@ export class FarmScene extends Phaser.Scene {
     if (animate && !this.frozen) this.maybeParty(); // 疊層還開著（frozen）時不辦，等 resume()
   }
 
-  /** NPC：當前圖的 MapDef.npcs；婆婆、爺爺辦過派對（或正在辦）之後留在山坡。 */
+  /** 呼呼怪已經是彩色的：辦過派對，或結局正在進行且它已經轉色。 */
+  private huhuColored(): boolean { return hasSeen(this.hooks.save(), 'partySeen') || this.fin.huhu; }
+  private npcKey(id: NpcId): string { return id === 'huhu' && !this.huhuColored() ? `${npcTextureKey(id)}_g` : npcTextureKey(id); }
+
+  /** NPC：當前圖的 MapDef.npcs；辦過派對（或正在辦）之後，婆婆、爺爺、博士也站在山坡上。 */
   private syncNpcs(animate = false) {
     const save = this.hooks.save();
     for (const n of this.map.npcs) {
       this.npcPos.set(n.id, { x: n.x, y: n.y });
-      // TODO(M2b-TD)：呼呼怪的圖還沒畫（Task D），先只占格子不畫。
-      if (n.id !== 'huhu' && !this.npcs.has(n.id)) this.spawnNpc(n.id, false);
+      if (!this.npcs.has(n.id)) this.spawnNpc(n.id, false);
     }
-    if (this.mapId === 'hill' && (this.crit.partyOn || hasSeen(save, 'partySeen'))) {
-      // TODO(M2b-TD)：婆婆、爺爺在山坡上的正式站位由 Task D 決定。
-      const spots: [NpcId, Pt][] = [['granny', { x: 7, y: 9 }], ['grandpa', { x: 11, y: 9 }]];
-      for (const [id, p] of spots) if (!this.npcs.has(id)) { this.npcPos.set(id, p); this.spawnNpc(id, animate); }
+    if (this.mapId === 'hill' && (this.fin.npcs || hasSeen(save, 'partySeen'))) {
+      for (const n of HILL_PARTY_NPCS) if (!this.npcs.has(n.id)) { this.npcPos.set(n.id, { x: n.x, y: n.y }); this.spawnNpc(n.id, animate); }
     }
   }
 
   private spawnNpc(id: NpcId, pop: boolean) {
     const p = this.npcPos.get(id)!;
     const by = p.y * T + 16;
-    const spr = this.add.image(p.x * T + 8, by, npcTextureKey(id)).setOrigin(0.5, 1).setDepth(by);
+    const spr = this.add.image(p.x * T + 8, by, this.npcKey(id)).setOrigin(0.5, 1).setDepth(by);
     this.npcs.set(id, spr);
     if (pop) { spr.setAlpha(0); this.tweens.add({ targets: spr, alpha: 1, duration: 500 }); this.crit.fx('sparkle', spr.x, by - 12); }
   }
 
-  // ───────── 結局派對 ─────────
-  /** 七位都通過、還沒辦過派對才辦（只在山坡，只辦一次；辦完由 main 存 partySeen）。 */
+  // ───────── 結局（呼呼怪和解與復興派對）─────────
+  /** 山坡上花盆通過、還沒辦過：凍結場景、呼呼怪轉彩色，外面接著播對話。只辦一次（辦完由 main 存 partySeen）。 */
   maybeParty(): void {
-    // TODO(M2b-TD)：派對編排（呼呼怪和解、跨圖集合小動物）由 Task D 完成；這裡只保留呼叫點。
-    if (!this.ready || this.switching || this.mapId !== 'hill' || this.crit.partyOn || !needsParty(this.hooks.save())) return;
+    if (!this.ready || this.switching || this.mapId !== 'hill' || this.crit.partyOn || this.fin.active || !needsParty(this.hooks.save())) return;
     this.freeze();
+    this.fin.active = true;
     this.crit.partyOn = true;
-    this.syncNpcs(true);
-    this.crit.startParty();
-    this.time.delayedCall(900, () => this.crit.fx('sparkle', this.map.start.x * T + 8, this.map.start.y * T - 24, 8));
+    this.colorHuhu(true);
     this.hooks.onParty?.();
+  }
+
+  /** 呼呼怪灰→彩：疊一張彩色圖淡入（約 1 秒），完成後換貼圖；animate=false 直接換。 */
+  private colorHuhu(animate: boolean) {
+    if (this.fin.huhu) return;
+    this.fin.huhu = true;
+    const g = this.npcs.get('huhu');
+    if (!g) return;
+    if (!animate) { g.setTexture(npcTextureKey('huhu')); return; }
+    const c = this.add.image(g.x, g.y, npcTextureKey('huhu')).setOrigin(0.5, 1).setDepth(g.depth + 1).setAlpha(0);
+    this.tweens.add({ targets: c, alpha: 1, duration: 1000, ease: 'Sine.inOut', onComplete: () => { g.setTexture(npcTextureKey('huhu')); c.destroy(); } });
+    this.ripple(g.x, g.y - 12);
+    this.crit.fx('sparkle', g.x, g.y - 12, 6);
+  }
+
+  /** 結局第二階段（對話進行到派對段）：婆婆、爺爺、博士登場、放煙火、小動物集合跳舞。 */
+  finaleStage(n: number): void {
+    if (!this.fin.active || n < 1 || this.fin.gathered) return;
+    this.fin.gathered = true; this.fin.npcs = true;
+    this.colorHuhu(true);
+    this.syncNpcs(true);
+    this.fw = launchFireworks(this, MAP_W * T, MAP_H * T, 4000);
+    this.crit.gather(partyCritters(this.hooks.save()));
+  }
+
+  /** 結局收尾（對話播完或中途關閉）：不管進行到哪，最後狀態都要完整（呼呼怪彩色、NPC 就位、小動物站定）。煙火讓它自然放完。 */
+  finishFinale(): void {
+    if (!this.fin.active) return;
+    this.colorHuhu(false);
+    if (!this.fin.gathered) {
+      this.fin.gathered = true; this.fin.npcs = true;
+      this.syncNpcs(false);
+      this.crit.gather(partyCritters(this.hooks.save()), true);
+    }
   }
 
   private spawnObstacle(def: Obstacle) {
@@ -280,6 +322,7 @@ export class FarmScene extends Phaser.Scene {
   resume(): void {
     this.frozen = false;
     if (this.crit.partyOn) this.crit.endParty();
+    this.fin.active = false; // 結局收尾後 fin.huhu／npcs 留著，之後以存檔的 partySeen 為準
     this.refresh(true);
   }
 
@@ -325,7 +368,7 @@ export class FarmScene extends Phaser.Scene {
     for (const [id, p] of this.npcPos) if (p.x === x && p.y === y) return id as NpcId;
     return undefined;
   }
-  /** 某格上可互動的東西：擋路者、NPC（呼呼怪還沒有互動，Task D 補）。 */
+  /** 某格上可互動的東西：擋路者、NPC（含呼呼怪）。 */
   private interactableAt(x: number, y: number): Interactable | undefined {
     const ob = obstacleAt(x, y, this.obstacleList());
     if (ob) return { kind: 'obstacle', ob };
@@ -334,6 +377,13 @@ export class FarmScene extends Phaser.Scene {
   }
   private posOf(t: Interactable): Pt {
     return t.kind === 'obstacle' ? { x: t.ob.x, y: t.ob.y } : this.npcPos.get(t.id)!;
+  }
+  /** 站在 (cx,cy) 能不能和它說話：相鄰；呼呼怪躲在花盆後面，從正下方 3 格內隔著花盆也行。 */
+  private canTalkFrom(t: Interactable, cx: number, cy: number): Dir | undefined {
+    const p = this.posOf(t);
+    const d = (Object.keys(DIR_VEC) as Dir[]).find((k) => cx + DIR_VEC[k][0] === p.x && cy + DIR_VEC[k][1] === p.y);
+    if (d) return d;
+    return t.kind === 'npc' && t.id === 'huhu' && cx === p.x && cy > p.y && cy - p.y <= 3 ? 'up' : undefined;
   }
 
   private async run() {
@@ -367,8 +417,7 @@ export class FarmScene extends Phaser.Scene {
     const t = this.pending;
     if (!t || this.locked || this.queue.length) return;
     this.pending = undefined;
-    const p = this.posOf(t);
-    const d = (Object.keys(DIR_VEC) as Dir[]).find((k) => this.tx + DIR_VEC[k][0] === p.x && this.ty + DIR_VEC[k][1] === p.y);
+    const d = this.canTalkFrom(t, this.tx, this.ty);
     if (!d) return;
     this.dir = d;
     this.walking = false;
@@ -394,7 +443,7 @@ export class FarmScene extends Phaser.Scene {
     const target = this.interactableAt(x, y);
     if (!target && !this.walkable(x, y)) return;
     this.pending = undefined;
-    const path = findPath({ x: this.tx, y: this.ty }, target ? (cx, cy) => Math.abs(cx - x) + Math.abs(cy - y) === 1 : (cx, cy) => cx === x && cy === y, (cx, cy) => this.walkable(cx, cy));
+    const path = findPath({ x: this.tx, y: this.ty }, target ? (cx, cy) => !!this.canTalkFrom(target, cx, cy) : (cx, cy) => cx === x && cy === y, (cx, cy) => this.walkable(cx, cy));
     if (!path) return;
     this.marker.setPosition(x * T + 8, y * T + 8).setVisible(true).setAlpha(1);
     this.tweens.killTweensOf(this.marker);

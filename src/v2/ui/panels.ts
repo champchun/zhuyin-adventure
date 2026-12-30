@@ -162,7 +162,7 @@ export function renderUse(ctx: PanelCtx, ob: Obstacle): HTMLElement {
 }
 
 /** 對話：一句一句播，最後一句按「好！」。`portrait(who)` 回傳貼圖 key（沒有就不放頭像）；播完呼叫 onEnd，再 close。 */
-export function renderTalk(ctx: PanelCtx, lines: Line[], portrait: (who: string) => string | null = () => null, onEnd?: () => void): HTMLElement {
+export function renderTalk(ctx: PanelCtx, lines: Line[], portrait: (who: string) => string | null = () => null, onEnd?: () => void, onShow?: (i: number) => void): HTMLElement {
   const root = el('div', 'v2-panel v2-dialog');
   let i = 0;
   const finish = () => { onEnd?.(); ctx.close(); };
@@ -170,6 +170,7 @@ export function renderTalk(ctx: PanelCtx, lines: Line[], portrait: (who: string)
     root.replaceChildren();
     const ln = lines[i];
     if (!ln) { finish(); return; } // 沒有台詞也要收尾，避免鎖死
+    onShow?.(i);
     const row = el('div', 'v2-talk');
     const pk = portrait(ln.who);
     if (pk) row.append(textureIcon(ctx.game(), pk, 4));

@@ -3,7 +3,7 @@ import { SPECIES } from '../data/monsters';
 import { defaultStorage, hasSeen, loadV2, markSeen, PARTNERS, peekV1Partner, saveV2, setMap } from './core/save';
 import type { PartnerId, SaveV2 } from './core/save';
 import { OBSTACLES } from './data/obstacles';
-import { PARTY_LINES, DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NAME, GRANDPA_LINES, GRANNY_LINES, doctorHint } from './data/story';
+import { CAMP_ARRIVE, CAMP_ARRIVE_WHO, DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NAME, GRANDPA_LINES, GRANNY_LINES, HILL_ARRIVE, HILL_ARRIVE_WHO, HUHU_APOLOGY, HUHU_IDLE, HUHU_NAME, HUHU_THANKS, OVERHEARD, OVERHEARD_WHO, PARTY_LINES, doctorHint } from './data/story';
 import type { Line } from './data/story';
 import type { Interactable } from './scenes/Farm';
 import { renderCraft } from './ui/craftUi';
@@ -93,9 +93,10 @@ function startExplore() {
     overlay.classList.remove('dock');
     overlay.replaceChildren();
     updateHud();
-    stage.farm().resume(); // 一定要呼叫：場景被凍結，沒 resume 地圖就鎖死
-    pad?.setVisible(padWanted); // 與 resume 成對：疊層關了就把 D-Pad 還回來
+    pad?.setVisible(padWanted); // 疊層關了就把 D-Pad 與工具鈕還回來（要在 resume 之前：結局對話會在 resume 裡接著開，要能再把它們藏起來）
     tools.hidden = false;
+    stage.farm().resume(); // 一定要呼叫：場景被凍結，沒 resume 地圖就鎖死
+    story(); // 解開木橋的面板關閉後，這裡播自言自語第二句（佇列只在沒有疊層時才開）
   };
   const ctx: PanelCtx = { save: () => save, setSave, close, game: () => stage.game, refresh: () => stage.farm().refresh(true) };
   /** 同時只開一個疊層；開了就凍結場景。 */
@@ -129,16 +130,35 @@ function startExplore() {
     if (who === DOCTOR_NAME) return 'v2_npc_doctor';
     if (who === '星星婆婆') return 'v2_npc_granny';
     if (who === '金幣爺爺') return 'v2_npc_grandpa';
+    if (who === HUHU_NAME) return 'v2_npc_huhu';
     if (who === '夥伴' && save.partner) return `v2_partner_${save.partner}`;
     return null;
   };
-  const talk = (lines: Line[], onEnd?: () => void): boolean => openPanel(() => renderTalk(ctx, lines, portraitOf, onEnd), true);
+  const talk = (lines: Line[], onEnd?: () => void, onShow?: (i: number) => void): boolean => openPanel(() => renderTalk(ctx, lines, portraitOf, onEnd, onShow), true);
   const say = (who: string, texts: string[]): Line[] => texts.map((text) => ({ who, text }));
   /** 博士：第一次講開場，之後依進度給提示。 */
   const doctorTalk = () => {
     if (!hasSeen(save, 'introSeen')) { setSave(markSeen(save, 'introSeen')); return talk(say(DOCTOR_NAME, DOCTOR_INTRO)); }
     return talk(say(DOCTOR_NAME, [doctorHint(save.solved), ...(OBSTACLES.every((o) => save.solved.includes(o.id)) ? [DOCTOR_FREE_TALK] : [])]));
   };
+  // ───────── 劇情排隊：同時只開一個疊層，轉場台詞與自言自語依序播，不互相重疊 ─────────
+  const storyQueue: Line[][] = [];
+  const pump = () => {
+    if (open || !storyQueue.length || stage.farm().isSwitching()) return;
+    if (talk(storyQueue[0])) storyQueue.shift(); // 開不起來就留著，下次關閉／抵達時再試
+  };
+  /** 依存檔進度把該播的劇情排進佇列（先 markSeen，不會重複排）。 */
+  const checkStory = () => {
+    const map = save.mapId;
+    const once = (flag: string, lines: Line[]) => { if (hasSeen(save, flag)) return; setSave(markSeen(save, flag)); storyQueue.push(lines); };
+    if (!hasSeen(save, 'introSeen')) return; // 開場對話先講
+    if (map === 'camp') {
+      once('camp1', say(CAMP_ARRIVE_WHO, CAMP_ARRIVE));
+      once('overheard1', say(OVERHEARD_WHO, [OVERHEARD[0]]));
+      if (save.solved.includes('ob_bridge')) once('overheard2', say(OVERHEARD_WHO, [OVERHEARD[1]]));
+    } else if (map === 'hill') once('hill1', say(HILL_ARRIVE_WHO, HILL_ARRIVE));
+  };
+  const story = () => { checkStory(); pump(); };
   /** 場景沒有東西要處理（開不起來也要解凍，避免鎖死）。 */
   const settle = (ok: boolean) => { if (!ok) { stage.farm().resume(); pad?.setVisible(padWanted); tools.hidden = false; } };
 
@@ -149,14 +169,18 @@ function startExplore() {
       // 場景在互動時已凍結
       if (t.kind === 'obstacle') settle(openPanel(() => renderUse(ctx, t.ob)));
       else if (t.id === 'doctor') settle(doctorTalk());
+      else if (t.id === 'huhu') settle(talk(say(HUHU_NAME, [save.solved.includes('ob_pot') ? HUHU_THANKS : HUHU_IDLE])));
       else settle(talk(say(t.id === 'granny' ? '星星婆婆' : '金幣爺爺', t.id === 'granny' ? GRANNY_LINES : GRANDPA_LINES)));
     },
     // 進場自動播一次博士的開場對話
-    onReady: () => { setTimeout(() => { if (!hasSeen(save, 'introSeen')) settle(doctorTalk()); else stage.farm().maybeParty(); }, 0); },
-    // 結局派對：小動物在廣場跳舞，對話貼在畫面下方；關掉時存 partySeen，只辦一次
+    onReady: () => { setTimeout(() => { if (!hasSeen(save, 'introSeen')) settle(doctorTalk()); else { stage.farm().maybeParty(); story(); } }, 0); },
+    onArrive: () => story(),
+    // 結局：呼呼怪道歉 → 派對（播到派對段才放煙火、動物集合）；關掉（播完或 ✕／Esc）時存 partySeen 並補完最後狀態
     onParty: () => {
-      onCloseOnce = () => setSave(markSeen(save, 'partySeen'));
-      if (!talk(PARTY_LINES)) { onCloseOnce = undefined; setSave(markSeen(save, 'partySeen')); stage.farm().resume(); }
+      const farm = stage.farm();
+      const finish = () => { setSave(markSeen(save, 'partySeen')); farm.finishFinale(); };
+      onCloseOnce = finish;
+      if (!talk([...HUHU_APOLOGY, ...PARTY_LINES], undefined, (i) => { if (i >= HUHU_APOLOGY.length) farm.finaleStage(1); })) { onCloseOnce = undefined; finish(); farm.resume(); }
     },
   });
   if (padWanted) pad = mountTouchPad(app, { setDir: (d) => stage.farm().setHeldDir(d), action: () => stage.farm().pressAction() });

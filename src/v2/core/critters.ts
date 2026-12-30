@@ -22,6 +22,14 @@ export const partyCritters = (save: SaveV2): string[] => {
 export const isPartyReady = (save: SaveV2): boolean => OBSTACLES.every((o) => save.solved.includes(o.id));
 export const needsParty = (save: SaveV2): boolean => isPartyReady(save) && !hasSeen(save, 'partySeen');
 
+/** 某張圖上該有的小動物：掉在該圖的；辦過派對後，山坡上還留著派對的賓客（全部彩蛋，沒有就是替身）。 */
+export const critterKeysOn = (save: SaveV2, mapId: MapId): string[] => {
+  const own = ownedCritters(save, mapId);
+  if (mapId !== 'hill' || !hasSeen(save, 'partySeen')) return own;
+  const guests = partyCritters(save);
+  return CRITTERS.filter((k) => own.includes(k) || guests.includes(k));
+};
+
 /** 魚這類 walker 原地小跳，不漫步。 */
 export const STATIONARY = ['ㄩ'];
 

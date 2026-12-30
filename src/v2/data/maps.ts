@@ -28,6 +28,10 @@ export const walkableTile = (ch: string | undefined): boolean => ch !== undefine
 export interface Door { x: number; y: number; to: MapId; arrive: Pt }
 /** 站在地圖上的 NPC 格（探索時不可走；底下的地形本身可走）。 */
 export interface NpcCell { id: 'doctor' | 'huhu'; x: number; y: number }
+/** 結局後山坡上多出來的 NPC 站位（山頂花圃，花盆缺口 (9,6) 的後面）。 */
+export const HILL_PARTY_NPCS: { id: 'granny' | 'grandpa' | 'doctor'; x: number; y: number }[] = [
+  { id: 'granny', x: 7, y: 4 }, { id: 'grandpa', x: 11, y: 4 }, { id: 'doctor', x: 10, y: 5 },
+];
 export interface MapDef {
   id: MapId; name: string; w: number; h: number;
   tiles: string[];

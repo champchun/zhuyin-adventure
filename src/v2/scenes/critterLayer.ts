@@ -2,7 +2,7 @@
 // 只管「當前這張地圖」的小動物；換圖時 clear() 全部銷毀（精靈、補間、氣泡）。
 import Phaser from 'phaser';
 import { view } from '../../core/view';
-import { STATIONARY, ownedCritters, plazaCandidates, propSlot, spawnOf, wanderStep } from '../core/critters';
+import { STATIONARY, critterKeysOn, plazaCandidates, propSlot, spawnOf, wanderStep } from '../core/critters';
 import { zoneColored } from '../core/obstacle';
 import type { SaveV2 } from '../core/save';
 import type { CritterDef } from '../data/critters';
@@ -39,6 +39,8 @@ const LEASH = 8; // 漫步的小動物離出生點最遠的格數（曼哈頓距
 export class CritterLayer {
   readonly critters = new Map<string, CritterObj>();
   partyOn = false;
+  /** 派對時從別張圖趕來的賓客（派對進行中 sync 不能把它們當成不屬於這張圖而銷毀）。 */
+  private guests = new Set<string>();
 
   constructor(private host: CritterHost) {}
 
@@ -46,7 +48,7 @@ export class CritterLayer {
 
   /** 依存檔同步：只留下掉在當前地圖的小動物。 */
   sync(save: SaveV2, animate: boolean): void {
-    const owned = ownedCritters(save, this.host.mapId());
+    const owned = [...new Set([...critterKeysOn(save, this.host.mapId()), ...(this.partyOn ? this.guests : [])])];
     for (const [k, c] of [...this.critters]) {
       if (owned.includes(k)) continue;
       this.critters.delete(k);
@@ -59,6 +61,7 @@ export class CritterLayer {
   clear(): void {
     for (const c of this.critters.values()) this.destroyObj(c);
     this.critters.clear();
+    this.guests.clear();
     this.partyOn = false;
   }
 
@@ -134,7 +137,7 @@ export class CritterLayer {
     if (Math.abs(x - sp.x) + Math.abs(y - sp.y) > LEASH) return false;
     for (const o of this.critters.values()) if (o !== c && o.def.behavior !== 'floater' && o.tx === x && o.ty === y) return false;
     // 已持有的靜物／原地小跳者的固定格（它們可能還沒生成），也不能站
-    for (const k of ownedCritters(save, mapId)) {
+    for (const k of critterKeysOn(save, mapId)) {
       if (k === c.key) continue;
       const d = critterDef(k);
       if (d && (d.behavior === 'prop' || STATIONARY.includes(k))) { const p = propSlot(k, CRITTERS.indexOf(k), mapId); if (p.x === x && p.y === y) return false; }
@@ -213,13 +216,31 @@ export class CritterLayer {
   }
 
   // ───────── 結局派對 ─────────
-  /** 小動物集合到當前地圖的安全區空格跳舞。 */
-  startParty(): void {
+  /**
+   * 派對賓客全部到這張圖來：還沒在這裡的就生出來（從門口走進來；instant 則直接站定），
+   * 全部都不寫存檔（替身也只是場景裡的樣板）。
+   */
+  gather(keys: string[], instant = false): void {
+    const door = this.host.mapId() === 'hill' ? MAPS.hill.doors[0] : MAPS[this.host.mapId()].start;
+    for (const k of keys) {
+      this.guests.add(k);
+      if (this.critters.has(k)) continue;
+      this.spawn(k, false);
+      const c = this.critters.get(k)!;
+      if (!instant && c.def.behavior === 'walker') { c.spr.setPosition(door.x * T + 8, door.y * T + 16); c.tx = door.x; c.ty = door.y; c.baseY = door.y * T + 16; }
+      else if (!instant && c.def.behavior === 'prop') { const sc = c.spr.scale; c.spr.setScale(0); this.scene.tweens.add({ targets: c.spr, scale: sc, duration: 450, ease: 'Back.out' }); }
+    }
+    this.startParty(instant);
+  }
+
+  /** 小動物集合到當前地圖的安全區空格跳舞（instant：不用走過去，直接站定）。 */
+  startParty(instant = false): void {
     const scene = this.scene;
     this.partyOn = true;
     // 沒有被占用的廣場格子，分給漫步者與飄浮者
     const propTiles = new Set([...this.critters.values()].filter((c) => c.def.behavior === 'prop').map((c) => `${c.tx},${c.ty}`));
-    const spots = plazaCandidates(this.host.mapId()).filter((p) => !propTiles.has(`${p.x},${p.y}`));
+    const me = this.host.tile();
+    const spots = plazaCandidates(this.host.mapId()).filter((p) => !propTiles.has(`${p.x},${p.y}`) && !(p.x === me.x && p.y === me.y));
     const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
     const stride = [7, 5, 3, 1].find((k) => gcd(k, spots.length) === 1)!; // 與格數互質：不會分到同一格
     let i = 0;
@@ -233,11 +254,13 @@ export class CritterLayer {
         danceY = sp.y * T + 16;
         c.baseY = danceY;
         scene.tweens.killTweensOf(c.spr);
-        scene.tweens.add({ targets: c.spr, x: sp.x * T + 8, y: c.def.behavior === 'floater' ? danceY - 10 : danceY, duration: 800, ease: 'Sine.inOut' });
+        const ty = c.def.behavior === 'floater' ? danceY - 10 : danceY;
+        if (instant) c.spr.setPosition(sp.x * T + 8, ty);
+        else scene.tweens.add({ targets: c.spr, x: sp.x * T + 8, y: ty, duration: 800, ease: 'Sine.inOut' });
         if (c.def.behavior === 'floater') c.baseY = danceY - 10;
         c.stepping = false;
       } else c.spr.y = c.baseY;
-      c.dance = scene.tweens.add({ targets: c.spr, y: c.baseY - 5, duration: 220 + (i % 4) * 40, yoyo: true, repeat: -1, delay: 850 + Math.random() * 300, ease: 'Sine.out' });
+      c.dance = scene.tweens.add({ targets: c.spr, y: c.baseY - 5, duration: 220 + (i % 4) * 40, yoyo: true, repeat: -1, delay: (instant ? 0 : 850) + Math.random() * 300, ease: 'Sine.out' });
     }
   }
 
