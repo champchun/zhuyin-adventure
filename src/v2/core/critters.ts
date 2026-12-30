@@ -28,6 +28,13 @@ export const STATIONARY = ['ㄩ'];
 /** 小動物出現的格子（農莊安全區，不在主幹道上）。 */
 export const SPAWN: Pt = { x: 6, y: 9 };
 
+/** 某張圖上小動物（漫步者）出生／聚集的中心格：農莊固定 SPAWN，其他圖取安全區候選格的中間一格。 */
+export function spawnOf(mapId: MapId): Pt {
+  if (mapId === 'farm') return SPAWN;
+  const c = plazaCandidates(mapId);
+  return c[Math.floor(c.length / 2)] ?? MAPS[mapId].start;
+}
+
 /** 純隨機步：rand() 只呼叫一次。<0.2 原地；其餘依序平分上下左右。不可走就原地不動。 */
 export function wanderStep(pos: Pt, rand: () => number, walkable: (x: number, y: number) => boolean): Pt {
   const r = rand();
