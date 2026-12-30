@@ -12,6 +12,6 @@ export const obstacleById = (id: string): Obstacle => {
   if (!o) throw new Error(`unknown obstacle: ${id}`);
   return o;
 };
-export const zoneColored = (save: SaveV2, zoneIndex: number): boolean =>
-  OBSTACLES.some((o) => o.colors.includes(zoneIndex) && isSolved(save, o.id));
+export const zoneColored = (save: SaveV2, regionId: string): boolean =>
+  regionId === 'plaza' || OBSTACLES.some((o) => o.colors.includes(regionId) && isSolved(save, o.id));
 export const activeObstacles = (save: SaveV2): Obstacle[] => OBSTACLES.filter((o) => !isSolved(save, o.id));

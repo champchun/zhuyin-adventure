@@ -22,6 +22,9 @@ const STEP_MS = 140;
 
 interface ObObj { def: Obstacle; spr: Phaser.GameObjects.Image; sh?: Phaser.GameObjects.Image }
 
+// TODO(M2-T2)：暫時的轉接——舊的五區（索引）對到新的 region id；Task 2 改成 region 後移除。
+const OLD_ZONE_REGION = ['east1', 'east2', 'camp', 'camp', 'camp'];
+
 export class FarmScene extends Phaser.Scene {
   private hooks!: FarmHooks;
   private layers: ZoneLayer[] = [];
@@ -99,7 +102,7 @@ export class FarmScene extends Phaser.Scene {
   // ───────── 依存檔同步 ─────────
   refresh(animate: boolean): void {
     const save = this.hooks.save();
-    this.layers.forEach((l, i) => l.setColored(zoneColored(save, i), animate));
+    this.layers.forEach((l, i) => l.setColored(zoneColored(save, OLD_ZONE_REGION[i]), animate));
     const active = activeObstacles(save);
     for (const [id, o] of [...this.obs]) {
       if (active.some((a) => a.id === id)) continue;
@@ -112,7 +115,7 @@ export class FarmScene extends Phaser.Scene {
   private spawnObstacle(def: Obstacle, save: SaveV2) {
     // 站在缺口格；它左邊那一區恢復彩色了才上色（否則灰色）
     const key = obTextureKey(def.kind);
-    const colored = zoneColored(save, zoneIndexAt(def.x - 1));
+    const colored = zoneColored(save, OLD_ZONE_REGION[zoneIndexAt(def.x - 1)]); // TODO(M2-T2)
     const cx = def.x * T + 8, by = def.y * T + 16;
     const sh = def.kind === 'rps' ? this.add.image(cx, by - 2, 'shadow').setDepth(1) : undefined;
     const spr = this.add.image(cx, by, colored ? key : `${key}_g`).setOrigin(0.5, 1).setDepth(by);

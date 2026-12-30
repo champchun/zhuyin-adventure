@@ -126,6 +126,11 @@ export const OB_ART: Record<ObstacleKind, { rows: string[]; pal: Palette }> = {
   rps: { rows: RPS_ROWS, pal: RPS_PAL },
   leaves: { rows: leavesRows(), pal: LEAVES_PAL },
   fence: { rows: fenceRows(), pal: FENCE_PAL },
+  // TODO(M2-T3)：以下四個先借用既有圖，Task 3 換成正式像素圖。
+  seed: { rows: leavesRows(), pal: LEAVES_PAL },
+  knot: { rows: fenceRows(), pal: FENCE_PAL },
+  bridge: { rows: fenceRows(), pal: FENCE_PAL },
+  pot: { rows: RPS_ROWS, pal: RPS_PAL },
 };
 export const obTextureKey = (kind: ObstacleKind): string => `v2_ob_${kind}`;
 

@@ -54,4 +54,19 @@ describe('invalidNote 規律提示', () => {
   it('其他無效組合：通用提示，帶出音節', () => {
     expect(invalidNote({ c: 'ㄈ', v: 'ㄧ' })).toBe('「ㄈㄧ」這個音不存在。');
   });
+  it('缺格不噴錯', () => {
+    expect(invalidNote({ m: 'ㄩ' })).toBe('「ㄩ」這個音不存在。');
+    expect(invalidNote({ c: 'ㄍ', m: 'ㄧ' })).toContain('不跟 ㄧ');
+    expect(keyOf({ m: 'ㄩ' })).toBe('ㄩ');
+  });
+});
+
+describe('新增音節', () => {
+  it('例字與檔名', () => {
+    const exp: Record<string, [string, string]> = {
+      'ㄕㄨㄟ': ['水', 'shui'], 'ㄐㄧㄢ': ['剪', 'jian'], 'ㄕ': ['石', 'shi'], 'ㄊㄨ': ['土', 'tu'],
+      'ㄇㄠ': ['貓', 'mao'], 'ㄍㄡ': ['狗', 'gou'], 'ㄏㄨㄚ': ['花', 'hua'], 'ㄩ': ['魚', 'yu'], 'ㄔㄜ': ['車', 'che'],
+    };
+    for (const [k, [w, f]] of Object.entries(exp)) expect(SYLLABLES[k]).toEqual({ word: w, file: f });
+  });
 });

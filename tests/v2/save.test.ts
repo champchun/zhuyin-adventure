@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadV2, newSaveV2, PARTNERS, peekV1Partner, saveV2, V1_KEY, V2_KEY } from '../../src/v2/core/save';
+import { hasSeen, loadV2, markSeen, newSaveV2, PARTNERS, peekV1Partner, saveV2, V1_KEY, V2_KEY } from '../../src/v2/core/save';
 import type { StorageLike } from '../../src/v2/core/save';
 import { startNewGame } from '../../src/core/save';
 
@@ -54,7 +54,7 @@ describe('peekV1Partner（只讀一代存檔）', () => {
 describe('二代存檔 loadV2 / saveV2', () => {
   it('沒有存檔：全新', () => {
     expect(loadV2(new Mem())).toEqual(newSaveV2());
-    expect(newSaveV2()).toEqual({ v: 2, partner: null, items: [], solved: [] });
+    expect(newSaveV2()).toEqual({ v: 2, partner: null, items: [], solved: [], seen: [] });
   });
   it('存了再讀得回來', () => {
     const m = new Mem();
@@ -76,7 +76,7 @@ describe('二代存檔 loadV2 / saveV2', () => {
     m.store.set(V2_KEY, 'oops');
     expect(loadV2(m)).toEqual(newSaveV2());
     m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'dragon', items: 'x', solved: ['a', 3] }));
-    expect(loadV2(m)).toEqual({ v: 2, partner: null, items: [], solved: ['a'] });
+    expect(loadV2(m)).toEqual({ v: 2, partner: null, items: [], solved: ['a'], seen: [] });
     m.store.set(V2_KEY, JSON.stringify({ v: 1, partner: 'bobo' }));
     expect(loadV2(m)).toEqual(newSaveV2());
   });
@@ -94,8 +94,27 @@ describe('二代存檔 loadV2 / saveV2', () => {
     const m = new Mem();
     m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'momo', found: ['ㄇㄚ'], named: ['horse1'], done: ['gate'] }));
     const s = loadV2(m);
-    expect(s).toEqual({ v: 2, partner: 'momo', items: [], solved: [] });
-    expect(Object.keys(s).sort()).toEqual(['items', 'partner', 'solved', 'v']);
+    expect(s).toEqual({ v: 2, partner: 'momo', items: [], solved: [], seen: [] });
+    expect(Object.keys(s).sort()).toEqual(['items', 'partner', 'seen', 'solved', 'v']);
   });
   it('PARTNERS 就是一代的三隻初始夥伴', () => { expect(PARTNERS).toEqual(['bobo', 'momo', 'popo']); });
+});
+
+describe('seen 旗標', () => {
+  it('newSaveV2 含 seen；M1 舊存檔載入補 []', () => {
+    expect(newSaveV2().seen).toEqual([]);
+    const m = new Mem();
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'bobo', items: ['ㄅㄨ'], solved: ['ob_rps'] }));
+    expect(loadV2(m)).toEqual({ v: 2, partner: 'bobo', items: ['ㄅㄨ'], solved: ['ob_rps'], seen: [] });
+  });
+  it('markSeen／hasSeen 不重複、不可變，且能存讀', () => {
+    const a = newSaveV2();
+    const b = markSeen(markSeen(a, 'introSeen'), 'introSeen');
+    expect(a.seen).toEqual([]);
+    expect(b.seen).toEqual(['introSeen']);
+    expect(hasSeen(b, 'introSeen')).toBe(true);
+    expect(hasSeen(b, 'partySeen')).toBe(false);
+    const m = new Mem(); saveV2(b, m);
+    expect(loadV2(m).seen).toEqual(['introSeen']);
+  });
 });

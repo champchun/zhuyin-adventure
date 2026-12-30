@@ -3,11 +3,18 @@ import { newSaveV2 } from '../../src/v2/core/save';
 import { OBSTACLES } from '../../src/v2/data/obstacles';
 import { activeObstacles, isSolved, obstacleById, solve, tryUse, zoneColored } from '../../src/v2/core/obstacle';
 
-const zones = (s: ReturnType<typeof newSaveV2>) => [0, 1, 2, 3, 4].map((i) => zoneColored(s, i));
+const SPEC = [
+  ['ob_rps', 20, 11, 'ㄅㄨ'], ['ob_leaves', 26, 11, 'ㄈㄥ'], ['ob_fence', 26, 17, 'ㄏㄨㄛ'], ['ob_seed', 15, 17, 'ㄕㄨㄟ'],
+  ['ob_knot', 6, 17, 'ㄐㄧㄢ'], ['ob_bridge', 6, 11, 'ㄕ'], ['ob_pot', 15, 4, 'ㄊㄨ'],
+];
 
 describe('obstacle', () => {
-  it('資料：三個擋路者在 y=7 缺口', () => {
-    expect(OBSTACLES.map((o) => [o.id, o.x, o.y, o.need])).toEqual([['ob_rps', 8, 7, 'ㄅㄨ'], ['ob_leaves', 16, 7, 'ㄈㄥ'], ['ob_fence', 24, 7, 'ㄏㄨㄛ']]);
+  it('資料：七位擋路者與規格表逐項相等', () => {
+    expect(OBSTACLES).toHaveLength(7);
+    expect(OBSTACLES.map((o) => [o.id, o.x, o.y, o.need])).toEqual(SPEC);
+    expect(OBSTACLES.map((o) => o.kind)).toEqual(['rps', 'leaves', 'fence', 'seed', 'knot', 'bridge', 'pot']);
+    expect(OBSTACLES.map((o) => o.colors)).toEqual([['east1'], ['east2'], ['camp'], ['garden'], ['ranch'], ['stream'], ['hill']]);
+    for (const o of OBSTACLES) { expect(o.intro).toBeTruthy(); expect(o.clue).toBeTruthy(); expect(o.done).toBeTruthy(); }
   });
   it('tryUse 對／錯', () => {
     const o = obstacleById('ob_rps');
@@ -18,15 +25,16 @@ describe('obstacle', () => {
     const s = solve(solve(newSaveV2(), 'ob_rps'), 'ob_rps');
     expect(s.solved).toEqual(['ob_rps']);
     expect(isSolved(s, 'ob_rps')).toBe(true);
-    expect(activeObstacles(s).map((o) => o.id)).toEqual(['ob_leaves', 'ob_fence']);
+    expect(activeObstacles(s).map((o) => o.id)).toEqual(SPEC.slice(1).map((r) => r[0]));
   });
   it('obstacleById 找不到會丟錯', () => { expect(() => obstacleById('x')).toThrow(); });
-  it('zoneColored：最後一個障礙讓區 2、3、4 一起彩色', () => {
+  it('zoneColored：plaza 恆 true，其他區通過後才彩色', () => {
     let s = newSaveV2();
-    expect(zones(s)).toEqual([false, false, false, false, false]);
+    expect(zoneColored(s, 'plaza')).toBe(true);
+    expect(zoneColored(s, 'east1')).toBe(false);
     s = solve(s, 'ob_rps');
-    expect(zones(s)).toEqual([true, false, false, false, false]);
-    s = solve(solve(s, 'ob_leaves'), 'ob_fence');
-    expect(zones(s)).toEqual([true, true, true, true, true]);
+    expect(zoneColored(s, 'east1')).toBe(true);
+    expect(zoneColored(s, 'east2')).toBe(false);
+    expect(zoneColored(solve(s, 'ob_pot'), 'hill')).toBe(true);
   });
 });

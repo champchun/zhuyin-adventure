@@ -11,24 +11,24 @@ describe('zoneIndexAt', () => {
 });
 
 describe('obstacleAt / adjacentObstacle', () => {
-  const all = OBSTACLES;
+  const all = OBSTACLES; // ob_rps (20,11)、ob_leaves (26,11)
   it('obstacleAt：只認所在格', () => {
-    expect(obstacleAt(8, 7, all)?.id).toBe('ob_rps');
-    expect(obstacleAt(16, 7, all)?.id).toBe('ob_leaves');
-    expect(obstacleAt(7, 7, all)).toBeUndefined();
-    expect(obstacleAt(8, 6, all)).toBeUndefined();
+    expect(obstacleAt(20, 11, all)?.id).toBe('ob_rps');
+    expect(obstacleAt(26, 11, all)?.id).toBe('ob_leaves');
+    expect(obstacleAt(19, 11, all)).toBeUndefined();
+    expect(obstacleAt(20, 10, all)).toBeUndefined();
   });
   it('adjacentObstacle：朝向那一格有擋路者才回傳', () => {
-    expect(adjacentObstacle({ x: 7, y: 7 }, 'right', all)?.id).toBe('ob_rps');
-    expect(adjacentObstacle({ x: 7, y: 7 }, 'left', all)).toBeUndefined();
-    expect(adjacentObstacle({ x: 7, y: 7 }, 'up', all)).toBeUndefined();
-    expect(adjacentObstacle({ x: 9, y: 7 }, 'left', all)?.id).toBe('ob_rps');
-    expect(adjacentObstacle({ x: 6, y: 7 }, 'right', all)).toBeUndefined(); // 隔一格不算
+    expect(adjacentObstacle({ x: 19, y: 11 }, 'right', all)?.id).toBe('ob_rps');
+    expect(adjacentObstacle({ x: 19, y: 11 }, 'left', all)).toBeUndefined();
+    expect(adjacentObstacle({ x: 19, y: 11 }, 'up', all)).toBeUndefined();
+    expect(adjacentObstacle({ x: 21, y: 11 }, 'left', all)?.id).toBe('ob_rps');
+    expect(adjacentObstacle({ x: 18, y: 11 }, 'right', all)).toBeUndefined(); // 隔一格不算
   });
   it('已通過的（不在 activeObstacles）不會回傳', () => {
     const solved = { ...newSaveV2(), solved: ['ob_rps'] };
-    expect(adjacentObstacle({ x: 7, y: 7 }, 'right', activeObstacles(solved))).toBeUndefined();
-    expect(adjacentObstacle({ x: 15, y: 7 }, 'right', activeObstacles(solved))?.id).toBe('ob_leaves');
+    expect(adjacentObstacle({ x: 19, y: 11 }, 'right', activeObstacles(solved))).toBeUndefined();
+    expect(adjacentObstacle({ x: 25, y: 11 }, 'right', activeObstacles(solved))?.id).toBe('ob_leaves');
   });
 });
 

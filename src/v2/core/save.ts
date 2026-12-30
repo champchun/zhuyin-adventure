@@ -21,8 +21,10 @@ export interface SaveV2 {
   items: string[];
   /** 已通過的障礙 id */
   solved: string[];
+  /** 看過的劇情旗標（introSeen、partySeen） */
+  seen: string[];
 }
-export const newSaveV2 = (): SaveV2 => ({ v: 2, partner: null, items: [], solved: [] });
+export const newSaveV2 = (): SaveV2 => ({ v: 2, partner: null, items: [], solved: [], seen: [] });
 
 /** 只看一眼一代存檔，回傳孩子帶的夥伴（party[active].species）；沒有、壞掉、不認得一律 null。 */
 export function peekV1Partner(st: StorageLike = defaultStorage()): PartnerId | null {
@@ -45,7 +47,10 @@ export function loadV2(st: StorageLike = defaultStorage()): SaveV2 {
   try {
     const d = JSON.parse(raw) as Partial<Record<keyof SaveV2, unknown>> | null;
     if (!d || d.v !== 2) return newSaveV2();
-    return { v: 2, partner: isPartner(d.partner) ? d.partner : null, items: strings(d.items), solved: strings(d.solved) };
+    return { v: 2, partner: isPartner(d.partner) ? d.partner : null, items: strings(d.items), solved: strings(d.solved), seen: strings(d.seen) };
   } catch { return newSaveV2(); }
 }
 export const saveV2 = (s: SaveV2, st: StorageLike = defaultStorage()): void => st.setItem(V2_KEY, JSON.stringify(s));
+
+export const hasSeen = (s: SaveV2, flag: string): boolean => s.seen.includes(flag);
+export const markSeen = (s: SaveV2, flag: string): SaveV2 => (hasSeen(s, flag) ? s : { ...s, seen: [...s.seen, flag] });
