@@ -5,7 +5,6 @@ import type { Pt } from '../data/farmMap';
 import { OBSTACLES } from '../data/obstacles';
 import { regionIdAt } from '../data/regions';
 import { hasSeen } from './save';
-export { NPC_POS };
 import type { SaveV2 } from './save';
 
 /** 持有的小動物 key（依 CRITTERS 順序）。 */

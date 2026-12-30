@@ -46,10 +46,10 @@ describe('彩蛋資料', () => {
 });
 
 // ───────── core/critters（純邏輯） ─────────
-import { NPC_POS, SPAWN, isPartyReady, needsParty, ownedCritters, plazaCandidates, propSlot, wanderStep } from '../../src/v2/core/critters';
+import { SPAWN, isPartyReady, needsParty, ownedCritters, plazaCandidates, propSlot, wanderStep } from '../../src/v2/core/critters';
 import { CRITTERS } from '../../src/v2/data/recipes';
 import { OBSTACLES } from '../../src/v2/data/obstacles';
-import { FARM_TILES, START, TABLE, walkableTile } from '../../src/v2/data/farmMap';
+import { FARM_TILES, NPC_POS, START, TABLE, walkableTile } from '../../src/v2/data/farmMap';
 import { markSeen } from '../../src/v2/core/save';
 import { regionIdAt } from '../../src/v2/data/regions';
 

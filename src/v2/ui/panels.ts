@@ -124,7 +124,6 @@ export function renderUse(ctx: PanelCtx, ob: Obstacle): HTMLElement {
     const after = solve(before, ob.id);
     ctx.setSave(after);
     const learned = Object.values(RECIPES).filter((x) => !recipeUnlocked(before, x.syllable) && recipeUnlocked(after, x.syllable));
-    ctx.refresh();
     show(ob.done, 'done', learned.length ? `✨ 你學會了新配方：${learned.map((x) => wordOf(x.syllable)).join('、')}` : '');
   };
   show(ob.intro, 'talk');

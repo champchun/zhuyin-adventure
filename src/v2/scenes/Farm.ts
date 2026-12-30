@@ -41,7 +41,7 @@ interface CritterObj {
   baseY: number;
   /** 飄浮者的巡航高度與速度（px/秒）。 */
   fy: number; speed: number;
-  nextAt: number; stepping: boolean; frame: number;
+  nextAt: number; stepping: boolean; hopping?: boolean; frame: number;
   idle?: Phaser.Tweens.Tween; dance?: Phaser.Tweens.Tween;
   bubble?: Phaser.GameObjects.Container;
 }
@@ -143,7 +143,7 @@ export class FarmScene extends Phaser.Scene {
       this.obs.delete(id); // 先從表裡拿掉，格子馬上可以走
       this.vanishObstacle(o, animate);
     }
-    for (const def of active) if (!this.obs.has(def.id)) this.spawnObstacle(def, save);
+    for (const def of active) if (!this.obs.has(def.id)) this.spawnObstacle(def);
     this.syncNpcs(animate);
     this.syncCritters(save, animate);
     if (animate && !this.frozen) this.maybeParty(); // 疊層還開著（frozen）時不辦，等 resume()
@@ -171,7 +171,7 @@ export class FarmScene extends Phaser.Scene {
     const owned = ownedCritters(save);
     for (const [k, c] of [...this.critters]) {
       if (owned.includes(k)) continue;
-      this.critters.delete(k); c.idle?.stop(); c.dance?.stop(); c.bubble?.destroy(); c.spr.destroy();
+      this.critters.delete(k); c.idle?.stop(); c.dance?.stop(); this.tweens.killTweensOf(c.spr); c.bubble?.destroy(); c.spr.destroy();
     }
     for (const k of owned) if (!this.critters.has(k)) this.spawnCritter(k, animate);
   }
@@ -232,6 +232,12 @@ export class FarmScene extends Phaser.Scene {
     if (x === this.tx && y === this.ty) return false;
     if (Math.abs(x - SPAWN.x) + Math.abs(y - SPAWN.y) > LEASH) return false;
     for (const o of this.critters.values()) if (o !== c && o.def.behavior !== 'floater' && o.tx === x && o.ty === y) return false;
+    // 已持有的靜物／原地小跳者的固定格（它們可能還沒生成），也不能站
+    for (const k of ownedCritters(this.hooks.save())) {
+      if (k === c.key) continue;
+      const d = critterDef(k);
+      if (d && (d.behavior === 'prop' || STATIONARY.includes(k))) { const p = propSlot(k, CRITTERS.indexOf(k)); if (p.x === x && p.y === y) return false; }
+    }
     return true;
   }
 
@@ -245,7 +251,7 @@ export class FarmScene extends Phaser.Scene {
         continue;
       }
       c.spr.setDepth(c.baseY);
-      if (c.def.behavior !== 'walker' || STATIONARY.includes(c.key) || this.partyOn || c.stepping || time < c.nextAt) continue;
+      if (c.def.behavior !== 'walker' || STATIONARY.includes(c.key) || this.partyOn || c.stepping || c.hopping || time < c.nextAt) continue;
       const n = wanderStep({ x: c.tx, y: c.ty }, Math.random, (x, y) => this.critterCanStand(c, x, y));
       if (n.x === c.tx && n.y === c.ty) { c.nextAt = time + 600 + Math.random() * 600; continue; }
       if (n.x !== c.tx) c.spr.setFlipX(n.x < c.tx);
@@ -270,7 +276,10 @@ export class FarmScene extends Phaser.Scene {
     const box = this.add.container(c.spr.x, top, [bg, txt]).setDepth(9500);
     c.bubble = box;
     this.tweens.add({ targets: box, y: top - 5, alpha: { from: 1, to: 0 }, duration: 1200, ease: 'Sine.out', onComplete: () => { box.destroy(); if (c.bubble === box) c.bubble = undefined; } });
-    this.tweens.add({ targets: c.spr, y: c.spr.y - 3, duration: 100, yoyo: true });
+    if (!c.stepping && !c.hopping && !this.partyOn && !STATIONARY.includes(c.key)) {
+      c.hopping = true; // 走路或正在跳時不疊加
+      this.tweens.add({ targets: c.spr, y: c.baseY - 3, duration: 100, yoyo: true, onComplete: () => { c.hopping = false; c.spr.y = c.baseY; } });
+    }
     this.fx(c.def.fx, c.spr.x, c.spr.y - c.spr.displayHeight / 2, 5);
   }
 
@@ -339,8 +348,7 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  private spawnObstacle(def: Obstacle, save: SaveV2) {
-    void save;
+  private spawnObstacle(def: Obstacle) {
     // 還沒通過的擋路者一律灰色，頭上有一個上下跳動的「？」；通過時才換回彩色圖
     const key = obTextureKey(def.kind);
     const cx = def.x * T + 8, by = def.y * T + 16;
