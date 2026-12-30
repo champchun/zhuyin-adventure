@@ -169,3 +169,35 @@ h1 { font-size: 20px; margin: 6px 0; }
 .v2-arrow.left { left:8px; top:60px; } .v2-arrow.right { right:8px; top:60px; }
 .v2-actbtn { position:absolute; right:max(24px, env(safe-area-inset-right)); bottom:max(32px, calc(env(safe-area-inset-bottom) + 14px)); width:104px; height:104px; border-radius:50%; border:3px solid rgba(255,255,255,.55); background:rgba(232,116,48,.62); color:#fff; font-size:24px; font-weight:800; font-family:inherit; pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; padding:0; }
 .v2-actbtn:active { background:rgba(255,207,92,.85); color:#2b1b00; transform:scale(.95); }
+
+/* ───── 背包／配方表／使用物品：石頭視窗卡片 ───── */
+.mc-win .v2-ph { margin:0 0 8px; }
+.mc-win .v2-sub, .mc-sub { color:#3f3f3f; opacity:1; }
+.mc-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin:8px 0; }
+.mc-cards.small { grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:6px; }
+.mc-card { min-height:140px; padding:8px 4px; gap:4px; cursor:default; text-align:center; min-width:0; }
+.mc-cards.small .mc-card { min-height:100px; padding:6px 2px; }
+.mc-card.pick { cursor:pointer; font-size:inherit; }
+.mc-name { font-size:24px; font-weight:800; line-height:1.2; }
+.mc-name.sm { font-size:18px; }
+.mc-syms { font-size:16px; font-weight:800; color:#2c2c2c; }
+.mc-syms.sm { font-size:12px; }
+.mc-hint { font-size:14px; line-height:1.4; font-weight:600; padding:0 4px; }
+.mc-q { font-size:48px; font-weight:800; color:#555; line-height:1; }
+.mc-q.sm { font-size:28px; }
+.mc-card.locked { background:#7a7a7a; }
+.mc-card .sil { filter:brightness(0); opacity:.3; max-width:60%; height:auto; }
+.mc-win .mc-lab2 { margin:12px 0 2px; }
+.mc-btn { background:#8b8b8b; color:#222; border:3px solid; border-color:#fff #555 #555 #fff; border-radius:0; font-weight:800; }
+.mc-btn:active { background:#b4b4b4; }
+.mc-btn.primary { background:#a8d68a; color:#1d3a10; }
+.mc-win .v2-btn.close { border-radius:0; border:3px solid; border-color:#fff #555 #555 #fff; color:#fff6dc; }
+.mc-new { color:#1d6b1d; }
+.mc-win .v2-bubble { border:3px solid #8b8b8b; border-radius:0; }
+@media (max-width: 520px) {
+  .mc-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .mc-cards.small { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+}
+.v2-btn.big.mc-btn { border-radius:0; }
+.mc-syms.sm { font-size:13px; }
+.v2-btn.big.mc-btn.primary { border-color:#fff #555 #555 #fff; }
