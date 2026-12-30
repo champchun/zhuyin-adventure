@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { adjacentObstacle, findPath, obstacleAt, zoneIndexAt } from '../../src/v2/core/explore';
+import { adjacentObstacle, findPath, obstacleAt, reachableFrom } from '../../src/v2/core/explore';
 import { newSaveV2 } from '../../src/v2/core/save';
 import { activeObstacles } from '../../src/v2/core/obstacle';
 import { OBSTACLES } from '../../src/v2/data/obstacles';
 
-describe('zoneIndexAt', () => {
-  it('每 8 格一區，最後一區到地圖盡頭', () => {
-    expect([0, 7, 8, 15, 16, 31, 32, 39].map(zoneIndexAt)).toEqual([0, 0, 1, 1, 2, 3, 4, 4]);
+describe('reachableFrom', () => {
+  it('BFS 回傳可達格（key = y*1000+x）', () => {
+    const grid = ['..#.', '..#.', '....'];
+    const seen = reachableFrom({ x: 0, y: 0 }, (x, y) => grid[y]?.[x] === '.');
+    expect(seen.size).toBe(10);
+    expect(seen.has(3 + 0 * 1000)).toBe(true);
+    const blocked = reachableFrom({ x: 0, y: 0 }, (x, y) => grid[y]?.[x] === '.' && y < 2);
+    expect(blocked.has(3)).toBe(false);
   });
 });
 

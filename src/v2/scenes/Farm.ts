@@ -1,13 +1,14 @@
 // 農莊鎮探索場景。規則（尋路、擋路者、變彩色）都在純邏輯裡；這裡只負責畫面、輸入與補間動畫。
 import Phaser from 'phaser';
 import { VIEW_H, VIEW_W, view } from '../../core/view';
-import { DIR_VEC, adjacentObstacle, findPath, obstacleAt, zoneIndexAt } from '../core/explore';
+import { DIR_VEC, adjacentObstacle, findPath, obstacleAt } from '../core/explore';
 import type { Dir } from '../core/explore';
 import { activeObstacles, zoneColored } from '../core/obstacle';
 import type { SaveV2 } from '../core/save';
-import { FARM_TILES, MAP_H, MAP_W, START, T, ZONES_N, ZONE_W, tileKeyAt, walkableTile } from '../data/farmMap';
+import { FARM_TILES, MAP_H, MAP_W, START, TABLE, T, tileKeyAt, walkableTile } from '../data/farmMap';
 import type { Pt } from '../data/farmMap';
 import type { Obstacle } from '../data/obstacles';
+import { REGIONS, regionBounds, regionIdAt } from '../data/regions';
 import { obTextureKey } from '../gfx/obstacleArt';
 import { ZoneLayer } from '../gfx/zoneLayers';
 import type { TileDraw } from '../gfx/zoneLayers';
@@ -22,12 +23,9 @@ const STEP_MS = 140;
 
 interface ObObj { def: Obstacle; spr: Phaser.GameObjects.Image; sh?: Phaser.GameObjects.Image }
 
-// TODO(M2-T2)：暫時的轉接——舊的五區（索引）對到新的 region id；Task 2 改成 region 後移除。
-const OLD_ZONE_REGION = ['east1', 'east2', 'camp', 'camp', 'camp'];
-
 export class FarmScene extends Phaser.Scene {
   private hooks!: FarmHooks;
-  private layers: ZoneLayer[] = [];
+  private layers = new Map<string, ZoneLayer>();
   private obs = new Map<string, ObObj>();
   private player!: Phaser.GameObjects.Image;
   private pShadow!: Phaser.GameObjects.Image;
@@ -55,7 +53,7 @@ export class FarmScene extends Phaser.Scene {
 
   create() {
     this.hooks = this.registry.get('hooks') as FarmHooks;
-    this.layers = []; this.obs.clear();
+    this.layers = new Map(); this.obs.clear();
     this.tx = START.x; this.ty = START.y; this.dir = 'right';
     this.moving = false; this.frozen = false; this.queue = []; this.pending = undefined; this.stepN = 0; this.walking = false;
 
@@ -65,14 +63,18 @@ export class FarmScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onTap(p));
     this.scale.on('resize', () => this.applyView());
 
-    // 各區的灰層＋彩層
-    for (let i = 0; i < ZONES_N; i++) {
+    // 每個 region 一組灰層＋彩層（只畫屬於該 region 的格子，外框 RenderTexture 取它的外框）
+    for (const r of REGIONS) {
+      const b = regionBounds(r.id);
       const draws: TileDraw[] = [];
-      for (let y = 0; y < MAP_H; y++) {
-        for (let x = i * ZONE_W; x < (i + 1) * ZONE_W; x++) draws.push({ key: tileKeyAt(FARM_TILES[y][x], x, y), x: (x - i * ZONE_W) * T, y: y * T });
+      for (let y = b.y0; y <= b.y1; y++) {
+        for (let x = b.x0; x <= b.x1; x++) {
+          if (regionIdAt(x, y) === r.id) draws.push({ key: tileKeyAt(FARM_TILES[y][x], x, y), x: (x - b.x0) * T, y: (y - b.y0) * T });
+        }
       }
-      this.layers.push(new ZoneLayer(this, i * ZONE_W * T, 0, ZONE_W * T, MAP_H * T, draws));
+      this.layers.set(r.id, new ZoneLayer(this, b.x0 * T, b.y0 * T, (b.x1 - b.x0 + 1) * T, (b.y1 - b.y0 + 1) * T, draws));
     }
+    this.drawTable();
 
     this.marker = this.add.image(0, 0, 'spark').setVisible(false).setDepth(5000);
     this.pShadow = this.add.image(0, 0, 'shadow').setDepth(1);
@@ -102,7 +104,7 @@ export class FarmScene extends Phaser.Scene {
   // ───────── 依存檔同步 ─────────
   refresh(animate: boolean): void {
     const save = this.hooks.save();
-    this.layers.forEach((l, i) => l.setColored(zoneColored(save, OLD_ZONE_REGION[i]), animate));
+    this.layers.forEach((l, id) => l.setColored(zoneColored(save, id), animate));
     const active = activeObstacles(save);
     for (const [id, o] of [...this.obs]) {
       if (active.some((a) => a.id === id)) continue;
@@ -113,9 +115,9 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private spawnObstacle(def: Obstacle, save: SaveV2) {
-    // 站在缺口格；它左邊那一區恢復彩色了才上色（否則灰色）
+    // 缺口格屬於靠廣場那一側的 region；那一側有顏色才上色（否則灰色）
     const key = obTextureKey(def.kind);
-    const colored = zoneColored(save, OLD_ZONE_REGION[zoneIndexAt(def.x - 1)]); // TODO(M2-T2)
+    const colored = zoneColored(save, regionIdAt(def.x, def.y));
     const cx = def.x * T + 8, by = def.y * T + 16;
     const sh = def.kind === 'rps' ? this.add.image(cx, by - 2, 'shadow').setDepth(1) : undefined;
     const spr = this.add.image(cx, by, colored ? key : `${key}_g`).setOrigin(0.5, 1).setDepth(by);
@@ -150,10 +152,30 @@ export class FarmScene extends Phaser.Scene {
     this.tweens.add({ targets: p, y: p.y - 6, duration: 140, yoyo: true, repeat: 1, ease: 'Sine.out' });
   }
 
+  /** 合成台：貼圖 v2_table（Task 3 補正式圖；沒有就用暫時的方塊）。格子本身不可走（地形字元 T）。 */
+  private drawTable() {
+    if (!this.textures.exists('v2_table')) {
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      g.fillStyle(0x8a5a2b).fillRect(0, 4, T, 12).fillStyle(0xc08a4a).fillRect(0, 4, T, 4).fillStyle(0x5a3a1a).fillRect(0, 14, T, 2);
+      g.generateTexture('v2_table', T, T);
+      g.destroy();
+    }
+    this.add.image(TABLE.x * T + 8, TABLE.y * T + 16, 'v2_table').setOrigin(0.5, 1).setDepth(TABLE.y * T + 16);
+  }
+
+  /** 除錯用：直接把主角放到某格（目視驗證、測試腳本用，不是玩法）。 */
+  teleport(x: number, y: number, dir: Dir = 'right') {
+    this.tx = x; this.ty = y; this.dir = dir; this.queue = []; this.walking = false;
+    this.player.setPosition(x * T + 8, y * T + 16);
+    this.partner?.setPosition(x * T + 8, y * T + 16);
+    this.syncPlayerTexture();
+    this.cameras.main.centerOn(this.player.x, this.player.y);
+  }
+
   debug() {
     return {
       tx: this.tx, ty: this.ty, dir: this.dir, frozen: this.frozen,
-      layerAlpha: this.layers.map((l) => l.colorAlpha),
+      layerAlpha: Object.fromEntries([...this.layers].map(([id, l]) => [id, l.colorAlpha])),
       obstacles: [...this.obs.keys()],
     };
   }
