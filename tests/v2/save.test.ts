@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasSeen, loadV2, markSeen, newSaveV2, PARTNERS, peekV1Partner, saveV2, V1_KEY, V2_KEY } from '../../src/v2/core/save';
+import { critterMapOf, hasSeen, loadV2, recordCritter, setMap, markSeen, newSaveV2, PARTNERS, peekV1Partner, saveV2, V1_KEY, V2_KEY } from '../../src/v2/core/save';
 import type { StorageLike } from '../../src/v2/core/save';
 import { startNewGame } from '../../src/core/save';
 
@@ -54,7 +54,7 @@ describe('peekV1Partner（只讀一代存檔）', () => {
 describe('二代存檔 loadV2 / saveV2', () => {
   it('沒有存檔：全新', () => {
     expect(loadV2(new Mem())).toEqual(newSaveV2());
-    expect(newSaveV2()).toEqual({ v: 2, partner: null, items: [], solved: [], seen: [] });
+    expect(newSaveV2()).toEqual({ v: 2, partner: null, items: [], solved: [], seen: [], mapId: 'farm', critterMaps: {} });
   });
   it('存了再讀得回來', () => {
     const m = new Mem();
@@ -76,7 +76,7 @@ describe('二代存檔 loadV2 / saveV2', () => {
     m.store.set(V2_KEY, 'oops');
     expect(loadV2(m)).toEqual(newSaveV2());
     m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'dragon', items: 'x', solved: ['a', 3] }));
-    expect(loadV2(m)).toEqual({ v: 2, partner: null, items: [], solved: ['a'], seen: [] });
+    expect(loadV2(m)).toEqual({ v: 2, partner: null, items: [], solved: ['a'], seen: [], mapId: 'farm', critterMaps: {} });
     m.store.set(V2_KEY, JSON.stringify({ v: 1, partner: 'bobo' }));
     expect(loadV2(m)).toEqual(newSaveV2());
   });
@@ -94,8 +94,8 @@ describe('二代存檔 loadV2 / saveV2', () => {
     const m = new Mem();
     m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'momo', found: ['ㄇㄚ'], named: ['horse1'], done: ['gate'] }));
     const s = loadV2(m);
-    expect(s).toEqual({ v: 2, partner: 'momo', items: [], solved: [], seen: [] });
-    expect(Object.keys(s).sort()).toEqual(['items', 'partner', 'seen', 'solved', 'v']);
+    expect(s).toEqual({ v: 2, partner: 'momo', items: [], solved: [], seen: [], mapId: 'farm', critterMaps: {} });
+    expect(Object.keys(s).sort()).toEqual(['critterMaps', 'items', 'mapId', 'partner', 'seen', 'solved', 'v']);
   });
   it('PARTNERS 就是一代的三隻初始夥伴', () => { expect(PARTNERS).toEqual(['bobo', 'momo', 'popo']); });
 });
@@ -105,7 +105,7 @@ describe('seen 旗標', () => {
     expect(newSaveV2().seen).toEqual([]);
     const m = new Mem();
     m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'bobo', items: ['ㄅㄨ'], solved: ['ob_rps'] }));
-    expect(loadV2(m)).toEqual({ v: 2, partner: 'bobo', items: ['ㄅㄨ'], solved: ['ob_rps'], seen: [] });
+    expect(loadV2(m)).toEqual({ v: 2, partner: 'bobo', items: ['ㄅㄨ'], solved: ['ob_rps'], seen: [], mapId: 'farm', critterMaps: {} });
   });
   it('markSeen／hasSeen 不重複、不可變，且能存讀', () => {
     const a = newSaveV2();
@@ -116,5 +116,40 @@ describe('seen 旗標', () => {
     expect(hasSeen(b, 'partySeen')).toBe(false);
     const m = new Mem(); saveV2(b, m);
     expect(loadV2(m).seen).toEqual(['introSeen']);
+  });
+});
+
+describe('mapId／critterMaps（M2b）', () => {
+  it('新存檔預設 farm、空 critterMaps；舊存檔缺欄位補預設', () => {
+    expect(newSaveV2()).toMatchObject({ mapId: 'farm', critterMaps: {} });
+    const m = new Mem();
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, partner: 'bobo', items: [], solved: [], seen: [] }));
+    expect(loadV2(m)).toMatchObject({ mapId: 'farm', critterMaps: {} });
+  });
+  it('非法 mapId 回 farm；critterMaps 非法值過濾', () => {
+    const m = new Mem();
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, mapId: 'moon', critterMaps: { 'ㄇㄠ': 'camp', 'ㄍㄡ': 'moon', 'ㄩ': 3 } }));
+    const s = loadV2(m);
+    expect(s.mapId).toBe('farm');
+    expect(s.critterMaps).toEqual({ 'ㄇㄠ': 'camp' });
+    m.store.set(V2_KEY, JSON.stringify({ v: 2, mapId: 'hill', critterMaps: 'x' }));
+    expect(loadV2(m)).toMatchObject({ mapId: 'hill', critterMaps: {} });
+  });
+  it('setMap 不可變；存取得回來', () => {
+    const a = newSaveV2();
+    const b = setMap(a, 'camp');
+    expect(a.mapId).toBe('farm');
+    expect(b.mapId).toBe('camp');
+    const m = new Mem(); saveV2(b, m);
+    expect(loadV2(m).mapId).toBe('camp');
+  });
+  it('recordCritter 只在第一次記錄；critterMapOf 缺省 farm', () => {
+    const a = newSaveV2();
+    expect(critterMapOf(a, 'ㄇㄠ')).toBe('farm');
+    const b = recordCritter(a, 'ㄇㄠ', 'camp');
+    expect(a.critterMaps).toEqual({});
+    expect(critterMapOf(b, 'ㄇㄠ')).toBe('camp');
+    expect(recordCritter(b, 'ㄇㄠ', 'hill')).toBe(b);
+    expect(critterMapOf(recordCritter(b, 'ㄇㄠ', 'hill'), 'ㄇㄠ')).toBe('camp');
   });
 });

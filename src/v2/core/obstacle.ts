@@ -1,5 +1,7 @@
 import type { SaveV2 } from './save';
 import { OBSTACLES } from '../data/obstacles';
+import { SAFE_REGIONS } from '../data/maps';
+import type { MapId } from '../data/maps';
 import type { Obstacle } from '../data/obstacles';
 
 export const isSolved = (save: SaveV2, id: string): boolean => save.solved.includes(id);
@@ -13,5 +15,6 @@ export const obstacleById = (id: string): Obstacle => {
   return o;
 };
 export const zoneColored = (save: SaveV2, regionId: string): boolean =>
-  regionId === 'plaza' || OBSTACLES.some((o) => o.colors.includes(regionId) && isSolved(save, o.id));
-export const activeObstacles = (save: SaveV2): Obstacle[] => OBSTACLES.filter((o) => !isSolved(save, o.id));
+  SAFE_REGIONS.includes(regionId) || OBSTACLES.some((o) => o.colors.includes(regionId) && isSolved(save, o.id));
+export const activeObstacles = (save: SaveV2, mapId?: MapId): Obstacle[] =>
+  OBSTACLES.filter((o) => !isSolved(save, o.id) && (mapId === undefined || o.map === mapId));

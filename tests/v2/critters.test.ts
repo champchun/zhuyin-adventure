@@ -46,11 +46,11 @@ describe('彩蛋資料', () => {
 });
 
 // ───────── core/critters（純邏輯） ─────────
-import { SPAWN, isPartyReady, needsParty, ownedCritters, plazaCandidates, propSlot, wanderStep } from '../../src/v2/core/critters';
+import { SPAWN, isPartyReady, needsParty, ownedCritters, partyCritters, plazaCandidates, propSlot, wanderStep } from '../../src/v2/core/critters';
 import { CRITTERS } from '../../src/v2/data/recipes';
 import { OBSTACLES } from '../../src/v2/data/obstacles';
 import { FARM_TILES, NPC_POS, START, TABLE, walkableTile } from '../../src/v2/data/farmMap';
-import { markSeen } from '../../src/v2/core/save';
+import { critterMapOf, markSeen, recordCritter } from '../../src/v2/core/save';
 import { regionIdAt } from '../../src/v2/data/regions';
 
 const allSolved = () => ({ ...newSaveV2(), solved: OBSTACLES.map((o) => o.id) });
@@ -70,6 +70,25 @@ describe('ownedCritters／派對條件', () => {
     expect(needsParty(allSolved())).toBe(true);
     expect(needsParty(markSeen(allSolved(), 'partySeen'))).toBe(false);
     expect(needsParty(newSaveV2())).toBe(false);
+  });
+});
+
+describe('ownedCritters(mapId)／partyCritters', () => {
+  it('依 critterMaps 過濾；缺省視為 farm', () => {
+    let s = { ...newSaveV2(), items: ['ㄇㄠ', 'ㄍㄡ', 'ㄩ'] };
+    s = recordCritter(s, 'ㄍㄡ', 'camp');
+    s = recordCritter(s, 'ㄩ', 'hill');
+    expect(critterMapOf(s, 'ㄇㄠ')).toBe('farm');
+    expect(ownedCritters(s, 'farm')).toEqual(['ㄇㄠ']);
+    expect(ownedCritters(s, 'camp')).toEqual(['ㄍㄡ']);
+    expect(ownedCritters(s, 'hill')).toEqual(['ㄩ']);
+    expect(ownedCritters(s)).toEqual(['ㄇㄠ', 'ㄍㄡ', 'ㄩ']);
+  });
+  it('partyCritters：有彩蛋＝全部彩蛋；沒有＝羊雞狗貓替身（key 都在 CRITTER_DEFS）', () => {
+    expect(partyCritters({ ...newSaveV2(), items: ['ㄅㄨ', 'ㄊㄤ', 'ㄇㄠ'] })).toEqual(['ㄇㄠ', 'ㄊㄤ']);
+    const none = partyCritters({ ...newSaveV2(), items: ['ㄅㄨ'] });
+    expect(none).toEqual(['ㄧㄤ', 'ㄐㄧ', 'ㄍㄡ', 'ㄇㄠ']);
+    expect(none.map((k) => CRITTER_DEFS.find((c) => c.key === k)?.word)).toEqual(['羊', '雞', '狗', '貓']);
   });
 });
 
@@ -97,7 +116,7 @@ describe('propSlot', () => {
   const slots = CRITTERS.map((k, i) => propSlot(k, i));
   it('24 個互不重複，且都是可走的廣場格', () => {
     expect(new Set(slots.map((s) => `${s.x},${s.y}`)).size).toBe(24);
-    for (const s of slots) { expect(walkableTile(FARM_TILES[s.y][s.x])).toBe(true); expect(regionIdAt(s.x, s.y)).toBe('plaza'); }
+    for (const s of slots) { expect(walkableTile(FARM_TILES[s.y][s.x])).toBe(true); expect(regionIdAt('farm', s.x, s.y)).toBe('farm_start'); }
   });
   it('不在出生點、合成台前一格、NPC、主幹道、擋路者接近格', () => {
     for (const s of slots) {

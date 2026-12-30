@@ -1,5 +1,5 @@
 // 探索地圖的純邏輯（不依賴 Phaser）。
-import type { Pt } from '../data/farmMap';
+import type { Pt } from '../data/maps';
 import type { Obstacle } from '../data/obstacles';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

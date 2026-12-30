@@ -5,7 +5,8 @@
 export const T = 16;
 export const MAP_W = 32;
 export const MAP_H = 24;
-export interface Pt { x: number; y: number }
+import type { Pt } from './maps';
+export type { Pt };
 export const START: Pt = { x: 15, y: 11 };
 /** 合成台（物件格，不可走；從 (15,10) 面向上互動）。 */
 export const TABLE: Pt = { x: 15, y: 9 };

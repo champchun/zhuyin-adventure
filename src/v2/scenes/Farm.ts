@@ -12,7 +12,12 @@ import type { CritterDef } from '../data/critters';
 import { FARM_TILES, MAP_H, MAP_W, NPC_POS, START, TABLE, T, tileKeyAt, walkableTile } from '../data/farmMap';
 import type { Pt } from '../data/farmMap';
 import type { Obstacle } from '../data/obstacles';
-import { REGIONS, regionBounds, regionIdAt } from '../data/regions';
+import { regionBounds, regionIdAt } from '../data/regions';
+import { MAPS } from '../data/maps';
+
+// TODO(M2b-TC)：暫時轉接層——場景只載入 farm；Task C 改成多地圖。
+const REGIONS = MAPS.farm.regions;
+const regionIdHere = (x: number, y: number): string => regionIdAt('farm', x, y);
 import { critterTextureKey, fxTextureKey } from '../gfx/critterArt';
 import { npcTextureKey } from '../gfx/characterArt';
 import type { NpcId } from '../gfx/characterArt';
@@ -103,7 +108,7 @@ export class FarmScene extends Phaser.Scene {
       const draws: TileDraw[] = [];
       for (let y = b.y0; y <= b.y1; y++) {
         for (let x = b.x0; x <= b.x1; x++) {
-          if (regionIdAt(x, y) === r.id) draws.push({ key: tileKeyAt(FARM_TILES[y][x], x, y), x: (x - b.x0) * T, y: (y - b.y0) * T });
+          if (regionIdHere(x, y) === r.id) draws.push({ key: tileKeyAt(FARM_TILES[y][x], x, y), x: (x - b.x0) * T, y: (y - b.y0) * T });
         }
       }
       this.layers.set(r.id, new ZoneLayer(this, b.x0 * T, b.y0 * T, (b.x1 - b.x0 + 1) * T, (b.y1 - b.y0 + 1) * T, draws));
@@ -141,7 +146,7 @@ export class FarmScene extends Phaser.Scene {
   refresh(animate: boolean): void {
     const save = this.hooks.save();
     this.layers.forEach((l, id) => l.setColored(zoneColored(save, id), animate));
-    const active = activeObstacles(save);
+    const active = activeObstacles(save, 'farm');
     for (const [id, o] of [...this.obs]) {
       if (active.some((a) => a.id === id)) continue;
       this.obs.delete(id); // 先從表裡拿掉，格子馬上可以走
@@ -231,7 +236,7 @@ export class FarmScene extends Phaser.Scene {
   /** 漫步者能不能走到這格：可走、已彩色、不擋出生點與合成台前一格、不壓人和其他小動物、不離出生點太遠。 */
   private critterCanStand(c: CritterObj, x: number, y: number): boolean {
     if (!this.walkable(x, y)) return false;
-    if (!zoneColored(this.hooks.save(), regionIdAt(x, y))) return false;
+    if (!zoneColored(this.hooks.save(), regionIdHere(x, y))) return false;
     if ((x === START.x && y === START.y) || (x === TABLE.x && y === TABLE.y + 1)) return false;
     if (x === this.tx && y === this.ty) return false;
     if (Math.abs(x - SPAWN.x) + Math.abs(y - SPAWN.y) > LEASH) return false;

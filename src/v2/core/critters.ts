@@ -4,11 +4,21 @@ import { FARM_TILES, NPC_POS, START, TABLE, walkableTile } from '../data/farmMap
 import type { Pt } from '../data/farmMap';
 import { OBSTACLES } from '../data/obstacles';
 import { regionIdAt } from '../data/regions';
-import { hasSeen } from './save';
+import type { MapId } from '../data/maps';
+import { critterMapOf, hasSeen } from './save';
 import type { SaveV2 } from './save';
 
-/** 持有的小動物 key（依 CRITTERS 順序）。 */
-export const ownedCritters = (save: SaveV2): string[] => CRITTERS.filter((k) => save.items.includes(k));
+/** 持有的小動物 key（依 CRITTERS 順序）；給 mapId 時只回掉在該圖的。 */
+export const ownedCritters = (save: SaveV2, mapId?: MapId): string[] =>
+  CRITTERS.filter((k) => save.items.includes(k) && (mapId === undefined || critterMapOf(save, k) === mapId));
+
+/** 派對替身（沒拼出任何彩蛋時由小鎮動物代替）：羊、雞、狗、貓。 */
+export const PARTY_STANDINS = ['ㄧㄤ', 'ㄐㄧ', 'ㄍㄡ', 'ㄇㄠ'];
+/** 派對時要上場的小動物 key：有彩蛋＝全部彩蛋；沒有＝替身。 */
+export const partyCritters = (save: SaveV2): string[] => {
+  const own = ownedCritters(save);
+  return own.length ? own : [...PARTY_STANDINS];
+};
 /** 七位擋路者都通過了。 */
 export const isPartyReady = (save: SaveV2): boolean => OBSTACLES.every((o) => save.solved.includes(o.id));
 export const needsParty = (save: SaveV2): boolean => isPartyReady(save) && !hasSeen(save, 'partySeen');
@@ -39,11 +49,12 @@ function forbidden(x: number, y: number): boolean {
   return false;
 }
 
-/** 廣場上可以放東西的格子（彩色的 plaza、可走、不在禁用格；依掃描順序）。 */
+/** TODO(M2b-TB)：仍用舊 32×24 農莊資料，Task B／C 改成各圖自己的擺放格。
+ * 廣場上可以放東西的格子（彩色的 plaza、可走、不在禁用格；依掃描順序）。 */
 export function plazaCandidates(): Pt[] {
   const out: Pt[] = [];
   for (let y = 8; y <= 14; y++) for (let x = 11; x <= 19; x++) {
-    if (regionIdAt(x, y) !== 'plaza' || !walkableTile(FARM_TILES[y][x]) || forbidden(x, y)) continue;
+    if (regionIdAt('farm', x, y) !== 'farm_start' || !walkableTile(FARM_TILES[y][x]) || forbidden(x, y)) continue;
     out.push({ x, y });
   }
   return out;
