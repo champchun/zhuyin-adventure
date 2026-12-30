@@ -1,14 +1,19 @@
 // 農莊鎮探索場景。規則（尋路、擋路者、變彩色）都在純邏輯裡；這裡只負責畫面、輸入與補間動畫。
 import Phaser from 'phaser';
 import { VIEW_H, VIEW_W, view } from '../../core/view';
+import { STATIONARY, SPAWN, needsParty, ownedCritters, plazaCandidates, propSlot, wanderStep } from '../core/critters';
 import { DIR_VEC, findPath, obstacleAt } from '../core/explore';
 import type { Dir } from '../core/explore';
 import { activeObstacles, zoneColored } from '../core/obstacle';
+import { hasSeen } from '../core/save';
 import type { SaveV2 } from '../core/save';
+import { critterDef, CRITTERS } from '../data/recipes';
+import type { CritterDef } from '../data/critters';
 import { FARM_TILES, MAP_H, MAP_W, NPC_POS, START, TABLE, T, tileKeyAt, walkableTile } from '../data/farmMap';
 import type { Pt } from '../data/farmMap';
 import type { Obstacle } from '../data/obstacles';
 import { REGIONS, regionBounds, regionIdAt } from '../data/regions';
+import { critterTextureKey, fxTextureKey } from '../gfx/critterArt';
 import { npcTextureKey } from '../gfx/characterArt';
 import type { NpcId } from '../gfx/characterArt';
 import { obTextureKey } from '../gfx/obstacleArt';
@@ -21,11 +26,26 @@ export interface FarmHooks {
   onInteract: (t: Interactable) => void;
   /** 場景建好之後呼叫一次（開場對話用）。 */
   onReady?: () => void;
+  /** 七位都通過、還沒辦過派對：場景已經凍結並讓小動物集合，外面播對話，結束後呼叫 resume()。 */
+  onParty?: () => void;
 }
 
 export type Interactable = { kind: 'obstacle'; ob: Obstacle } | { kind: 'table' } | { kind: 'npc'; id: NpcId };
 
 const STEP_MS = 140;
+
+interface CritterObj {
+  key: string; def: CritterDef; spr: Phaser.GameObjects.Image;
+  tx: number; ty: number;
+  /** 站在地上時的腳底 y（跳舞、小跳都以它為基準）；飄浮者是目前高度。 */
+  baseY: number;
+  /** 飄浮者的巡航高度與速度（px/秒）。 */
+  fy: number; speed: number;
+  nextAt: number; stepping: boolean; frame: number;
+  idle?: Phaser.Tweens.Tween; dance?: Phaser.Tweens.Tween;
+  bubble?: Phaser.GameObjects.Container;
+}
+const LEASH = 8; // 漫步的小動物離出生點最遠的格數（曼哈頓距離）
 
 interface ObObj { def: Obstacle; spr: Phaser.GameObjects.Image; sh?: Phaser.GameObjects.Image; q: Phaser.GameObjects.Image }
 
@@ -34,6 +54,9 @@ export class FarmScene extends Phaser.Scene {
   private layers = new Map<string, ZoneLayer>();
   private obs = new Map<string, ObObj>();
   private npcs = new Map<NpcId, Phaser.GameObjects.Image>();
+  private critters = new Map<string, CritterObj>();
+  private ready = false;
+  private partyOn = false;
   private player!: Phaser.GameObjects.Image;
   private pShadow!: Phaser.GameObjects.Image;
   private partner?: Phaser.GameObjects.Image;
@@ -60,7 +83,7 @@ export class FarmScene extends Phaser.Scene {
 
   create() {
     this.hooks = this.registry.get('hooks') as FarmHooks;
-    this.layers = new Map(); this.obs.clear(); this.npcs.clear();
+    this.layers = new Map(); this.obs.clear(); this.npcs.clear(); this.critters.clear(); this.ready = false; this.partyOn = false;
     this.tx = START.x; this.ty = START.y; this.dir = 'right';
     this.moving = false; this.frozen = false; this.queue = []; this.pending = undefined; this.stepN = 0; this.walking = false;
 
@@ -98,6 +121,7 @@ export class FarmScene extends Phaser.Scene {
     this.applyView();
     this.cameras.main.centerOn(this.player.x, this.player.y);
     this.refresh(false);
+    this.ready = true;
     this.hooks.onReady?.();
   }
 
@@ -120,19 +144,199 @@ export class FarmScene extends Phaser.Scene {
       this.vanishObstacle(o, animate);
     }
     for (const def of active) if (!this.obs.has(def.id)) this.spawnObstacle(def, save);
-    this.syncNpcs();
+    this.syncNpcs(animate);
+    this.syncCritters(save, animate);
+    if (animate && !this.frozen) this.maybeParty(); // 疊層還開著（frozen）時不辦，等 resume()
   }
 
-  /** NPC：博士一直站在合成台旁（先做博士；婆婆、爺爺在派對時加入）。 */
-  private syncNpcs() {
-    if (!this.npcs.has('doctor')) this.spawnNpc('doctor');
+  /** NPC：博士一直站在合成台旁；婆婆、爺爺辦過派對（或正在辦）之後留在廣場。 */
+  private syncNpcs(animate = false) {
+    const save = this.hooks.save();
+    if (!this.npcs.has('doctor')) this.spawnNpc('doctor', false);
+    if (this.partyOn || hasSeen(save, 'partySeen')) {
+      for (const id of ['granny', 'grandpa'] as NpcId[]) if (!this.npcs.has(id)) this.spawnNpc(id, animate);
+    }
   }
 
-  private spawnNpc(id: NpcId) {
+  private spawnNpc(id: NpcId, pop: boolean) {
     const p = NPC_POS[id];
     const by = p.y * T + 16;
     const spr = this.add.image(p.x * T + 8, by, npcTextureKey(id)).setOrigin(0.5, 1).setDepth(by);
     this.npcs.set(id, spr);
+    if (pop) { spr.setAlpha(0); this.tweens.add({ targets: spr, alpha: 1, duration: 500 }); this.fx('sparkle', spr.x, by - 12); }
+  }
+
+  // ───────── 小動物（三種模板：walker／prop／floater，全由 CRITTER_DEFS 驅動）─────────
+  private syncCritters(save: SaveV2, animate: boolean) {
+    const owned = ownedCritters(save);
+    for (const [k, c] of [...this.critters]) {
+      if (owned.includes(k)) continue;
+      this.critters.delete(k); c.idle?.stop(); c.dance?.stop(); c.bubble?.destroy(); c.spr.destroy();
+    }
+    for (const k of owned) if (!this.critters.has(k)) this.spawnCritter(k, animate);
+  }
+
+  private spawnCritter(key: string, pop: boolean) {
+    const def = critterDef(key)!;
+    const idx = CRITTERS.indexOf(key);
+    const spr = this.add.image(0, 0, critterTextureKey(key, 0)).setOrigin(0.5, 1);
+    const c: CritterObj = { key, def, spr, tx: 0, ty: 0, baseY: 0, fy: 0, speed: 0, nextAt: this.time.now + 500 + Math.random() * 600, stepping: false, frame: 0 };
+    if (def.behavior === 'floater') {
+      const n = [...this.critters.values()].filter((o) => o.def.behavior === 'floater').length;
+      c.fy = 92 + (n % 4) * 13; c.speed = 7 + (idx % 4) * 2.5; c.baseY = c.fy;
+      spr.setPosition(((idx * 97) % (MAP_W * T)), c.fy).setDepth(8000);
+    } else {
+      const home = def.behavior === 'prop' || STATIONARY.includes(key) ? propSlot(key, idx) : this.freeSpawn(c);
+      c.tx = home.x; c.ty = home.y; c.baseY = home.y * T + 16;
+      spr.setPosition(home.x * T + 8, c.baseY).setDepth(c.baseY);
+    }
+    this.critters.set(key, c);
+    this.startIdle(c);
+    if (pop) {
+      const sc = spr.scale; spr.setScale(0);
+      this.tweens.add({ targets: spr, scale: sc, duration: 350, ease: 'Back.out' });
+      this.fx('sparkle', spr.x, spr.y - 8, 3);
+    }
+  }
+
+  /** 合成台旁最近的空格（出生點已被占用就往外找，不重疊）。 */
+  private freeSpawn(c: CritterObj): Pt {
+    for (let r = 0; r <= 6; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        const dx = r - Math.abs(dy);
+        for (const x of dx === 0 ? [SPAWN.x] : [SPAWN.x - dx, SPAWN.x + dx]) {
+          const y = SPAWN.y + dy;
+          if (this.critterCanStand(c, x, y)) return { x, y };
+        }
+      }
+    }
+    return SPAWN;
+  }
+
+  /** 站著不動時的小動作：靜物輕輕擺動、魚原地小跳；漫步者與飄浮者沒有。 */
+  private startIdle(c: CritterObj) {
+    c.idle?.stop(); c.idle = undefined;
+    if (c.def.behavior === 'prop') {
+      c.spr.setAngle(-3);
+      c.idle = this.tweens.add({ targets: c.spr, angle: 3, duration: 900 + (c.key.length % 3) * 150, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    } else if (STATIONARY.includes(c.key)) {
+      c.idle = this.tweens.add({ targets: c.spr, y: c.baseY - 4, duration: 260, yoyo: true, repeat: -1, repeatDelay: 700, delay: Math.random() * 600, ease: 'Sine.out' });
+    }
+  }
+
+  /** 漫步者能不能走到這格：可走、已彩色、不擋出生點與合成台前一格、不壓人和其他小動物、不離出生點太遠。 */
+  private critterCanStand(c: CritterObj, x: number, y: number): boolean {
+    if (!this.walkable(x, y)) return false;
+    if (!zoneColored(this.hooks.save(), regionIdAt(x, y))) return false;
+    if ((x === START.x && y === START.y) || (x === TABLE.x && y === TABLE.y + 1)) return false;
+    if (x === this.tx && y === this.ty) return false;
+    if (Math.abs(x - SPAWN.x) + Math.abs(y - SPAWN.y) > LEASH) return false;
+    for (const o of this.critters.values()) if (o !== c && o.def.behavior !== 'floater' && o.tx === x && o.ty === y) return false;
+    return true;
+  }
+
+  private updateCritters(time: number, delta: number) {
+    for (const c of this.critters.values()) {
+      if (c.def.behavior === 'floater') {
+        if (!this.partyOn) {
+          c.spr.x += (c.speed * delta) / 1000;
+          if (c.spr.x > MAP_W * T + 16) c.spr.x = -16;
+        }
+        continue;
+      }
+      c.spr.setDepth(c.baseY);
+      if (c.def.behavior !== 'walker' || STATIONARY.includes(c.key) || this.partyOn || c.stepping || time < c.nextAt) continue;
+      const n = wanderStep({ x: c.tx, y: c.ty }, Math.random, (x, y) => this.critterCanStand(c, x, y));
+      if (n.x === c.tx && n.y === c.ty) { c.nextAt = time + 600 + Math.random() * 600; continue; }
+      if (n.x !== c.tx) c.spr.setFlipX(n.x < c.tx);
+      c.tx = n.x; c.ty = n.y; c.baseY = n.y * T + 16; c.stepping = true;
+      c.frame = 1 - c.frame;
+      c.spr.setTexture(critterTextureKey(c.key, c.frame));
+      this.tweens.add({ targets: c.spr, x: n.x * T + 8, y: c.baseY, duration: 320, ease: 'Linear', onComplete: () => {
+        c.stepping = false; c.spr.setTexture(critterTextureKey(c.key, 0)); c.nextAt = this.time.now + 600 + Math.random() * 600;
+      } });
+    }
+  }
+
+  /** 點小動物：冒出 say 氣泡＋fx 粒子，約 1.2 秒；不開疊層、不凍結。 */
+  private critterSay(c: CritterObj) {
+    c.bubble?.destroy();
+    const txt = this.add.text(0, 0, c.def.say, { fontFamily: 'sans-serif', fontStyle: 'bold', fontSize: '9px', color: '#2b1b00', resolution: view.zoom }).setOrigin(0.5);
+    const w = Math.ceil(txt.width) + 8, h = Math.ceil(txt.height) + 4;
+    const bg = this.add.graphics();
+    bg.fillStyle(0xfff6dc, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 4).lineStyle(1, 0x7a4a1a, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 4);
+    bg.fillStyle(0xfff6dc, 1).fillTriangle(-3, h / 2 - 1, 3, h / 2 - 1, 0, h / 2 + 3);
+    const top = c.spr.y - c.spr.displayHeight - h / 2 - 5;
+    const box = this.add.container(c.spr.x, top, [bg, txt]).setDepth(9500);
+    c.bubble = box;
+    this.tweens.add({ targets: box, y: top - 5, alpha: { from: 1, to: 0 }, duration: 1200, ease: 'Sine.out', onComplete: () => { box.destroy(); if (c.bubble === box) c.bubble = undefined; } });
+    this.tweens.add({ targets: c.spr, y: c.spr.y - 3, duration: 100, yoyo: true });
+    this.fx(c.def.fx, c.spr.x, c.spr.y - c.spr.displayHeight / 2, 5);
+  }
+
+  /** 特效小圖往上飄散。 */
+  private fx(name: string, x: number, y: number, n = 4) {
+    const key = fxTextureKey(name);
+    if (!this.textures.exists(key)) return;
+    for (let i = 0; i < n; i++) {
+      const p = this.add.image(x + (Math.random() - 0.5) * 8, y, key).setDepth(9400).setScale(0.7);
+      this.tweens.add({ targets: p, x: p.x + (Math.random() - 0.5) * 22, y: p.y - 14 - Math.random() * 12, alpha: 0, duration: 750 + Math.random() * 300, delay: i * 60, ease: 'Sine.out', onComplete: () => p.destroy() });
+    }
+  }
+
+  private critterAtPoint(wx: number, wy: number): CritterObj | undefined {
+    let best: CritterObj | undefined;
+    for (const c of this.critters.values()) {
+      const b = c.spr.getBounds();
+      if (wx >= b.x - 2 && wx <= b.right + 2 && wy >= b.y - 2 && wy <= b.bottom + 2 && (!best || c.spr.depth > best.spr.depth)) best = c;
+    }
+    return best;
+  }
+
+  // ───────── 結局派對 ─────────
+  /** 七位都通過、還沒辦過派對才辦（只辦一次；辦完由 main 存 partySeen）。 */
+  maybeParty(): void {
+    if (!this.ready || this.partyOn || !needsParty(this.hooks.save())) return;
+    this.partyOn = true;
+    this.freeze();
+    this.syncNpcs(true);
+    // 沒有被占用的廣場格子，分給漫步者與飄浮者
+    const propTiles = new Set([...this.critters.values()].filter((c) => c.def.behavior === 'prop').map((c) => `${c.tx},${c.ty}`));
+    const spots = plazaCandidates().filter((p) => !propTiles.has(`${p.x},${p.y}`));
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    const stride = [7, 5, 3, 1].find((k) => gcd(k, spots.length) === 1)!; // 與格數互質：不會分到同一格
+    let i = 0;
+    for (const c of this.critters.values()) {
+      c.idle?.stop(); c.idle = undefined; c.dance?.stop();
+      c.spr.setAngle(0);
+      let danceY = c.baseY;
+      if (c.def.behavior !== 'prop') {
+        const sp = spots[(i++ * stride) % spots.length];
+        c.tx = sp.x; c.ty = sp.y;
+        danceY = sp.y * T + 16;
+        c.baseY = danceY;
+        this.tweens.killTweensOf(c.spr);
+        this.tweens.add({ targets: c.spr, x: sp.x * T + 8, y: c.def.behavior === 'floater' ? danceY - 10 : danceY, duration: 800, ease: 'Sine.inOut' });
+        if (c.def.behavior === 'floater') c.baseY = danceY - 10;
+        c.stepping = false;
+      } else c.spr.y = c.baseY;
+      c.dance = this.tweens.add({ targets: c.spr, y: c.baseY - 5, duration: 220 + (i % 4) * 40, yoyo: true, repeat: -1, delay: 850 + Math.random() * 300, ease: 'Sine.out' });
+    }
+    this.time.delayedCall(900, () => this.fx('sparkle', START.x * T + 8, START.y * T - 24, 8));
+    this.hooks.onParty?.();
+  }
+
+  /** 派對結束（對話關掉、resume 時）：停止跳舞，回到平常的樣子；NPC 與小動物留在廣場。 */
+  private endParty() {
+    this.partyOn = false;
+    for (const c of this.critters.values()) {
+      c.dance?.stop(); c.dance = undefined;
+      this.tweens.killTweensOf(c.spr);
+      if (c.def.behavior === 'floater') this.tweens.add({ targets: c.spr, y: c.fy, duration: 600, ease: 'Sine.inOut' });
+      else { c.spr.y = c.baseY; this.startIdle(c); }
+      c.baseY = c.def.behavior === 'floater' ? c.fy : c.baseY;
+      c.nextAt = this.time.now + 600 + Math.random() * 600;
+    }
   }
 
   private spawnObstacle(def: Obstacle, save: SaveV2) {
@@ -179,6 +383,7 @@ export class FarmScene extends Phaser.Scene {
   /** 介面關掉後：解除凍結，再把顏色／擋路者同步。 */
   resume(): void {
     this.frozen = false;
+    if (this.partyOn) this.endParty();
     this.refresh(true);
   }
 
@@ -215,6 +420,8 @@ export class FarmScene extends Phaser.Scene {
       layerAlpha: Object.fromEntries([...this.layers].map(([id, l]) => [id, l.colorAlpha])),
       obstacles: [...this.obs.keys()],
       npcs: [...this.npcs.keys()],
+      partyOn: this.partyOn,
+      critters: [...this.critters.values()].map((c) => ({ key: c.key, behavior: c.def.behavior, tx: c.tx, ty: c.ty, x: Math.round(c.spr.x), y: Math.round(c.spr.y) })),
     };
   }
 
@@ -288,6 +495,8 @@ export class FarmScene extends Phaser.Scene {
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
     const x = Math.floor(w.x / T), y = Math.floor(w.y / T);
     if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
+    const hit = this.critterAtPoint(w.x, w.y);
+    if (hit) { this.critterSay(hit); return; }
     const target = this.interactableAt(x, y);
     if (!target && !this.walkable(x, y)) return;
     this.pending = undefined;
@@ -314,7 +523,8 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  update() {
+  update(time: number, delta: number) {
+    this.updateCritters(time, delta);
     this.player.setDepth(this.player.y);
     this.pShadow.setPosition(this.player.x, this.player.y - 2);
     if (this.partner && this.partnerShadow) {
@@ -326,6 +536,8 @@ export class FarmScene extends Phaser.Scene {
       const [fx, fy] = DIR_VEC[this.dir];
       const t = this.interactableAt(this.tx + fx, this.ty + fy);
       if (t) { this.interact(t); return; }
+      const near = [...this.critters.values()].find((c) => c.def.behavior !== 'floater' && c.tx === this.tx + fx && c.ty === this.ty + fy);
+      if (near) { this.critterSay(near); return; }
     }
     if (this.walking && this.time.now - this.lastStepEnd > 90) { this.walking = false; this.syncPlayerTexture(); }
     let d: Dir | undefined;

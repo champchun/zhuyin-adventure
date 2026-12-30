@@ -44,3 +44,73 @@ describe('彩蛋資料', () => {
     expect(r.kind === 'made' && r.word).toBe('熊');
   });
 });
+
+// ───────── core/critters（純邏輯） ─────────
+import { NPC_POS, SPAWN, isPartyReady, needsParty, ownedCritters, plazaCandidates, propSlot, wanderStep } from '../../src/v2/core/critters';
+import { CRITTERS } from '../../src/v2/data/recipes';
+import { OBSTACLES } from '../../src/v2/data/obstacles';
+import { FARM_TILES, START, TABLE, walkableTile } from '../../src/v2/data/farmMap';
+import { markSeen } from '../../src/v2/core/save';
+import { regionIdAt } from '../../src/v2/data/regions';
+
+const allSolved = () => ({ ...newSaveV2(), solved: OBSTACLES.map((o) => o.id) });
+
+describe('ownedCritters／派對條件', () => {
+  it('只留小動物，依 CRITTERS 順序', () => {
+    const s = { ...newSaveV2(), items: ['ㄅㄨ', 'ㄊㄤ', 'ㄇㄠ', 'ㄩ'] };
+    expect(ownedCritters(s)).toEqual(['ㄇㄠ', 'ㄩ', 'ㄊㄤ']);
+    expect(ownedCritters(newSaveV2())).toEqual([]);
+  });
+  it('isPartyReady：6 位不是，7 位才是', () => {
+    const six = { ...newSaveV2(), solved: OBSTACLES.slice(0, 6).map((o) => o.id) };
+    expect(isPartyReady(six)).toBe(false);
+    expect(isPartyReady(allSolved())).toBe(true);
+  });
+  it('needsParty：看過就 false', () => {
+    expect(needsParty(allSolved())).toBe(true);
+    expect(needsParty(markSeen(allSolved(), 'partySeen'))).toBe(false);
+    expect(needsParty(newSaveV2())).toBe(false);
+  });
+});
+
+describe('wanderStep', () => {
+  const ok = () => true;
+  const p = { x: 5, y: 5 };
+  it('固定 rand → 方向', () => {
+    expect(wanderStep(p, () => 0.1, ok)).toEqual(p);
+    expect(wanderStep(p, () => 0.3, ok)).toEqual({ x: 5, y: 4 });
+    expect(wanderStep(p, () => 0.5, ok)).toEqual({ x: 5, y: 6 });
+    expect(wanderStep(p, () => 0.7, ok)).toEqual({ x: 4, y: 5 });
+    expect(wanderStep(p, () => 0.99, ok)).toEqual({ x: 6, y: 5 });
+  });
+  it('不可走就原地不動；永遠不走出可走集合', () => {
+    expect(wanderStep(p, () => 0.3, () => false)).toEqual(p);
+    const set = (x: number, y: number) => x >= 4 && x <= 6 && y >= 4 && y <= 6;
+    let c = p;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 500; i++) { c = wanderStep(c, rnd, set); expect(set(c.x, c.y)).toBe(true); }
+  });
+});
+
+describe('propSlot', () => {
+  const slots = CRITTERS.map((k, i) => propSlot(k, i));
+  it('24 個互不重複，且都是可走的廣場格', () => {
+    expect(new Set(slots.map((s) => `${s.x},${s.y}`)).size).toBe(24);
+    for (const s of slots) { expect(walkableTile(FARM_TILES[s.y][s.x])).toBe(true); expect(regionIdAt(s.x, s.y)).toBe('plaza'); }
+  });
+  it('不在出生點、合成台前一格、NPC、主幹道、擋路者接近格', () => {
+    for (const s of slots) {
+      expect(s).not.toEqual(START);
+      expect(s).not.toEqual({ x: TABLE.x, y: TABLE.y + 1 });
+      for (const n of Object.values(NPC_POS)) expect(s).not.toEqual(n);
+      expect(s.x === TABLE.x || s.y === START.y).toBe(false);
+      for (const o of OBSTACLES) expect(Math.abs(o.x - s.x) + Math.abs(o.y - s.y)).toBeGreaterThan(1);
+    }
+  });
+  it('候選格夠多、小動物出生格與 NPC 格可走', () => {
+    expect(plazaCandidates().length).toBeGreaterThanOrEqual(24);
+    expect(walkableTile(FARM_TILES[SPAWN.y][SPAWN.x])).toBe(true);
+    for (const n of Object.values(NPC_POS)) expect(walkableTile(FARM_TILES[n.y][n.x])).toBe(true);
+  });
+});

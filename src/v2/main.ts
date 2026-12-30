@@ -3,7 +3,7 @@ import { SPECIES } from '../data/monsters';
 import { defaultStorage, hasSeen, loadV2, markSeen, PARTNERS, peekV1Partner, saveV2 } from './core/save';
 import type { PartnerId, SaveV2 } from './core/save';
 import { OBSTACLES } from './data/obstacles';
-import { DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NAME, GRANDPA_LINES, GRANNY_LINES, doctorHint } from './data/story';
+import { PARTY_LINES, DOCTOR_FREE_TALK, DOCTOR_INTRO, DOCTOR_NAME, GRANDPA_LINES, GRANNY_LINES, doctorHint } from './data/story';
 import type { Line } from './data/story';
 import type { Interactable } from './scenes/Farm';
 import { renderCraft } from './ui/craftUi';
@@ -79,9 +79,12 @@ function startExplore() {
   let stage!: Stage;
   let open = false;
   const setSave = (s: SaveV2) => { save = s; saveV2(save, store); updateHud(); };
+  /** 這個疊層關掉時要做的事（派對對話：不管播完或按 ✕／Esc，都記下 partySeen）。 */
+  let onCloseOnce: (() => void) | undefined;
   const close = () => {
     if (!open) return;
     open = false;
+    const h = onCloseOnce; onCloseOnce = undefined; h?.();
     overlay.hidden = true;
     overlay.classList.remove('dock');
     overlay.replaceChildren();
@@ -141,7 +144,12 @@ function startExplore() {
       else settle(talk(say(t.id === 'granny' ? '星星婆婆' : '金幣爺爺', t.id === 'granny' ? GRANNY_LINES : GRANDPA_LINES)));
     },
     // 進場自動播一次博士的開場對話
-    onReady: () => { setTimeout(() => { if (!hasSeen(save, 'introSeen')) settle(doctorTalk()); }, 0); },
+    onReady: () => { setTimeout(() => { if (!hasSeen(save, 'introSeen')) settle(doctorTalk()); else stage.farm().maybeParty(); }, 0); },
+    // 結局派對：小動物在廣場跳舞，對話貼在畫面下方；關掉時存 partySeen，只辦一次
+    onParty: () => {
+      onCloseOnce = () => setSave(markSeen(save, 'partySeen'));
+      if (!talk(PARTY_LINES)) { onCloseOnce = undefined; setSave(markSeen(save, 'partySeen')); stage.farm().resume(); }
+    },
   });
   (window as any).__v2 = { stage, farm: () => stage.farm(), getSave: () => save, setSave: (s: SaveV2) => { save = s; stage.farm().refresh(false); updateHud(); } };
   dispose = () => { window.removeEventListener('keydown', onKey); stage.dispose(); };
