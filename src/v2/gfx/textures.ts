@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { generateTextures } from '../../gfx/sprites';
-import { prepareCharacters } from './characterArt';
+import { npcTextureKey, prepareCharacters } from './characterArt';
 import { prepareCritters } from './critterArt';
 import { prepareObstacles } from './obstacleArt';
 import { prepareTerrain, TERRAIN_KEYS } from './terrainArt';
@@ -11,6 +11,7 @@ export function prepareFarmTextures(scene: Phaser.Scene): void {
   generateTextures(scene);
   prepareTerrain(scene);
   prepareCharacters(scene);
+  ensureGrey(scene, npcTextureKey('huhu')); // v2_npc_huhu_g：結局前的灰白呼呼怪
   for (const k of TERRAIN_KEYS) ensureGrey(scene, k);
   prepareObstacles(scene);
   prepareCritters(scene);

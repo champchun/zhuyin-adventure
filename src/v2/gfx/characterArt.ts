@@ -192,7 +192,7 @@ const POPO = [
 
 
 // ───────── NPC（16×24，同玩家的 Q 版身形；只在彩色區域出現，不需灰版）─────────
-export type NpcId = 'doctor' | 'granny' | 'grandpa';
+export type NpcId = 'doctor' | 'granny' | 'grandpa' | 'huhu';
 export const npcTextureKey = (id: NpcId): string => `v2_npc_${id}`;
 
 /** 先用玩家的正面頭部當底，再在上面疊臉部／帽子／鬍子等特徵，身體自己畫，最後自動補描邊。 */
@@ -320,7 +320,42 @@ function grandpaRows(): string[] {
   return toRows(g);
 }
 
+// 呼呼怪：圓滾滾的雲狀毛球小風之精靈，大大的嘴巴（一張嘴只有風跑出來），眉頭下垂、含著淚，表情寂寞
+const HUHU_PAL: Palette = {
+  O: '#44527f', // 輪廓（深藍灰）
+  C: '#ffffff', c: '#eaf1ff', b: '#bccbef', B: '#93a6dc', // 雲白：高光／基／暗／深
+  e: '#2a2c52', w: '#ffffff', // 眼睛
+  m: '#5a3466', t: '#e8708f', // 嘴裡、舌頭
+  p: '#f6b4c8', q: '#8fd4ff', // 腮紅、眼淚
+};
+function huhuRows(): string[] {
+  const g = mkGrid(16, 24);
+  // 毛球身體：主體橢圓＋頭頂與兩側的小毛團，往右下變暗
+  const shade = (x: number, y: number) => (x + y > 21 ? 'b' : x + y > 17 && x > 8 ? 'c' : y < 8 && x < 8 ? 'C' : 'c');
+  ellipse(g, 7.5, 12.5, 6.6, 8.2, shade);
+  ellipse(g, 4.5, 5.2, 2.6, 2.2, () => 'C'); ellipse(g, 8, 3.6, 2.8, 2.4, () => 'C'); ellipse(g, 11.4, 5.2, 2.4, 2.2, () => 'c');
+  ellipse(g, 1.8, 11.5, 1.8, 2.4, () => 'c'); ellipse(g, 13.6, 11.5, 1.8, 2.4, () => 'b');
+  ellipse(g, 2.6, 17.5, 2, 2, () => 'c'); ellipse(g, 12.6, 17.5, 2, 2, () => 'b');
+  // 下緣的暗面
+  for (let x = 3; x <= 12; x++) put(g, x, 19, 'b');
+  px(g, [[5, 20], [6, 20], [7, 20], [8, 20], [9, 20], [10, 20]], 'B');
+  // 眼睛：小小的黑眼珠＋一點高光，眉頭往中間翹（難過）
+  rect(g, 4, 10, 5, 12, 'e'); rect(g, 10, 10, 11, 12, 'e');
+  px(g, [[4, 10], [10, 10]], 'w');
+  px(g, [[3, 9], [4, 8], [5, 8], [6, 7]], 'B'); px(g, [[12, 9], [11, 8], [10, 8], [9, 7]], 'B');
+  put(g, 3, 13, 'q'); put(g, 3, 14, 'q'); // 眼淚
+  px(g, [[2, 14], [3, 15]], 'p'); px(g, [[13, 14], [12, 15]], 'p'); // 腮紅
+  // 大嘴：圓圓張開，裡面深色、有舌頭——可是一張嘴只有風
+  ellipse(g, 7.5, 16.4, 3.2, 2.9, (x, y) => (y >= 17 && Math.abs(x - 7.5) < 2.3 ? 't' : 'm'));
+  px(g, [[6, 13], [7, 13], [8, 13], [9, 13]], 'B'); put(g, 7, 14, 'B'); put(g, 8, 14, 'B'); // 嘴上緣的小陰影
+  // 底下一小縷風的尾巴，往右捲
+  px(g, [[6, 21], [7, 21], [8, 21], [9, 21]], 'c'); px(g, [[9, 22], [10, 22], [11, 22]], 'c'); px(g, [[11, 23], [12, 23]], 'b');
+  outline(g);
+  return toRows(g);
+}
+
 export const NPC_ART: Record<NpcId, { rows: string[]; pal: Palette }> = {
+  huhu: { rows: huhuRows(), pal: HUHU_PAL },
   doctor: { rows: doctorRows(), pal: DOCTOR_PAL },
   granny: { rows: grannyRows(), pal: GRANNY_PAL },
   grandpa: { rows: grandpaRows(), pal: GRANDPA_PAL },
