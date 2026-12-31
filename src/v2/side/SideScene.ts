@@ -93,7 +93,7 @@ export class SideScene extends Phaser.Scene {
     }
     for (const p of L.platforms) {
       this.solid(p.x, p.y, p.w, 8, 0x8b6f47, true);
-      this.add.image(p.x, p.y - 6, `plat${L.id}`).setOrigin(0).setDisplaySize(p.w, 30).setDepth(1);
+      this.add.image(p.x, p.y - 6, `plat${L.id}`).setOrigin(0).setDisplaySize(p.w, 24).setDepth(1);
     }
     for (const x of L.checkpoints) this.flags.push({ x, img: this.add.image(x, GROUND_Y - 2, 'flag0').setOrigin(0.5, 1).setDepth(1) });
 

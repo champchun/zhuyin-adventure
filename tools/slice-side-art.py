@@ -18,11 +18,16 @@ def runs(mask, mingap=3):
 
 def alpha(im, th=40): return np.array(im)[:, :, 3] > th
 
+def clean(im, th=28):
+    """去掉幾乎透明的雜點（縮圖後留下的髒邊）。"""
+    a = np.array(im); a[a[:, :, 3] < th] = 0
+    return Image.fromarray(a)
+
 def fit(frames, scale, cell, out_names):
     """frames: 已裁好的 RGBA 圖；縮放後放進 cell(w,h) 的透明格，腳底對齊底邊、水平置中。"""
     for im, name in zip(frames, out_names):
         w, h = max(1, round(im.width * scale)), max(1, round(im.height * scale))
-        r = im.resize((w, h), Image.LANCZOS)
+        r = clean(im.resize((w, h), Image.LANCZOS))
         c = Image.new('RGBA', cell, (0, 0, 0, 0))
         c.alpha_composite(r, ((cell[0] - w) // 2, cell[1] - h))
         c.save(O + name + '.png')
@@ -61,19 +66,23 @@ im = Image.open(S + 'stages.png').convert('RGBA')
 H = im.height // 3
 for i in range(3):
     row = im.crop((0, i * H, im.width, (i + 1) * H))
-    bg = row.crop((448, 0, im.width, H)).convert('RGB')
-    bg = bg.resize((round(bg.width * 270 / H), 270), Image.LANCZOS); bg.save(O + f'bg{i + 1}.png')
+    bg = row.crop((448, 0, 448 + 448, H)).convert('RGB')  # 原圖右半是同一張遠景左右各一份，中間有接縫，只取一份
+    bg = bg.resize((round(bg.width * 270 / H), 270), Image.LANCZOS)
+    # 左右鏡射拼成雙倍寬：接縫處天生連續（交叉淡化會出現重影的雲，不用）
+    m = Image.new('RGB', (bg.width * 2, bg.height)); m.paste(bg, (0, 0)); m.paste(bg.transpose(Image.FLIP_LEFT_RIGHT), (bg.width, 0))
+    m.save(O + f'bg{i + 1}.png')
     left = row.crop((0, 0, 448, H)); a = alpha(left)
     ys = np.where(a.any(1))[0]
     # 地面條：從最下面連續有東西的那一大段（最高那列以下）
     gy0 = [y for y in range(H) if a[y].sum() > 400][0]
     ground = left.crop((0, gy0, 448, H))
-    ground = ground.resize((round(448 * 0.45), round(ground.height * 0.45)), Image.LANCZOS); ground.save(O + f'ground{i + 1}.png')
+    clean(ground.resize((round(448 * 0.45), round(ground.height * 0.45)), Image.LANCZOS)).save(O + f'ground{i + 1}.png')
     # 平台：上方 3 塊，取中間那塊
     top = a[:gy0 - 2]
     pcols = runs(top.any(0), 6)
     p0, p1 = pcols[len(pcols) // 2]
-    py = np.where(top[:, p0:p1].any(1))[0]
-    plat = left.crop((p0, py.min(), p1, py.max() + 1))
-    plat.resize((round(plat.width * 0.45), round(plat.height * 0.45)), Image.LANCZOS).save(O + f'plat{i + 1}.png')
+    # 只取最上面那一整塊（上下間隔 >4 列就視為另一堆，把底下零星的草屑雜點切掉）
+    y0, y1 = runs(top[:, p0:p1].any(1), 4)[0]
+    plat = left.crop((p0, y0, p1, y1))
+    clean(plat.resize((round(plat.width * 0.45), round(plat.height * 0.45)), Image.LANCZOS)).save(O + f'plat{i + 1}.png')
 print('done')
