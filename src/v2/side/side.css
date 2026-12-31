@@ -1,0 +1,39 @@
+:root { --ink:#fff6dc; --accent:#ffcf5c; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:#14102b; color:var(--ink); font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif; -webkit-user-select:none; user-select:none; touch-action:none; overflow:hidden; }
+#app { position:fixed; inset:0; }
+.sd-menu { max-width:560px; margin:0 auto; padding:24px 16px; text-align:center; }
+.sd-menu h1 { font-size:26px; margin:8px 0 18px; }
+.sd-btn { display:block; width:100%; min-height:60px; margin:10px 0; font-size:20px; border-radius:14px; border:3px solid rgba(255,255,255,.35); background:#3a2d63; color:var(--ink); cursor:pointer; }
+.sd-btn.primary { background:var(--accent); color:#2b1b00; font-weight:800; border-color:transparent; }
+.sd-btn:disabled { opacity:.35; cursor:default; }
+.sd-stage { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+.sd-stage canvas { max-width:100%; max-height:100%; image-rendering:pixelated; }
+.sd-hud { position:absolute; left:8px; right:8px; top:6px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; gap:8px; }
+.sd-hud > * { background:rgba(0,0,0,.45); border-radius:10px; padding:4px 10px; font-size:15px; }
+.sd-boss { text-align:right; }
+.sd-bar { width:150px; height:10px; background:#222; border-radius:6px; overflow:hidden; margin-top:3px; margin-left:auto; }
+.sd-bar i { display:block; height:100%; background:#ff6b6b; }
+.sd-msg { position:absolute; left:50%; top:52px; transform:translateX(-50%); max-width:80%; background:rgba(0,0,0,.6); border-radius:12px; padding:6px 14px; font-size:15px; text-align:center; pointer-events:none; }
+.sd-moves { position:absolute; right:10px; top:60px; display:flex; flex-direction:column; gap:6px; }
+.sd-mv { min-width:64px; min-height:56px; border-radius:12px; border:3px solid rgba(255,255,255,.4); background:rgba(40,30,80,.8); color:var(--ink); font-size:20px; cursor:pointer; touch-action:manipulation; }
+.sd-mv.on { border-color:var(--accent); background:#6a4fc8; }
+.sd-pad { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; padding:0 14px 14px; pointer-events:none; }
+.sd-pad > div { display:flex; gap:12px; pointer-events:auto; align-items:flex-end; }
+.sd-key { width:76px; height:76px; border-radius:50%; border:3px solid rgba(255,255,255,.45); background:rgba(255,255,255,.18); color:#fff; font-size:26px; touch-action:none; }
+.sd-key.fire { background:rgba(239,83,80,.4); }
+.sd-key.craft { background:rgba(255,207,92,.35); width:64px; height:64px; font-size:22px; }
+.sd-key:active, .sd-key.down { background:rgba(255,255,255,.45); }
+.sd-ov { position:absolute; inset:0; background:rgba(10,6,30,.82); display:flex; align-items:center; justify-content:center; z-index:10; }
+.sd-card { background:#c6c6c6; color:#3f3f3f; border:4px solid; border-color:#fff #555 #555 #fff; box-shadow:0 0 0 3px #000; padding:14px; width:min(92vw,520px); max-height:94vh; overflow:auto; text-align:center; }
+.sd-card h2 { margin:0 0 8px; font-size:22px; }
+.sd-slots { display:flex; gap:10px; justify-content:center; margin:10px 0; }
+.sd-slot, .sd-chip { background:#8b8b8b; border:3px solid; border-color:#373737 #fff #fff #373737; color:#222; font-weight:800; cursor:pointer; font-family:inherit; }
+.sd-slot { width:84px; height:84px; font-size:40px; position:relative; }
+.sd-slot small { position:absolute; top:2px; left:5px; font-size:12px; font-weight:400; opacity:.6; }
+.sd-chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:10px 0; min-height:60px; }
+.sd-chip { width:60px; height:60px; font-size:30px; }
+.sd-chip.used { opacity:.35; }
+.sd-note { min-height:44px; font-size:16px; margin:6px 0; }
+.sd-row { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+.sd-row .sd-btn { width:auto; min-width:120px; margin:4px; }
